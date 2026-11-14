@@ -1,0 +1,9 @@
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
+  errors:
+    # Flutter's Material package split is not yet reflected by all dependencies.
+    deprecated_member_use: ignore
+include: package:flutter_lints/flutter.yaml
