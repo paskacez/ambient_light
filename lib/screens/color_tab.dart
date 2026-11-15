@@ -63,20 +63,35 @@ class ColorTab extends StatelessWidget {
                 ),
               ),
             ),
-            Text('Jasność Całkowita: ${ble.brightness}%'),
-            if (ble.connected && !ble.supportsLegacyControls)
-              const Text(
-                  'Regulacja jasności nie została jeszcze potwierdzona dla tego sterownika.'),
-            Slider(
-              value: ble.brightness.toDouble(),
-              min: 0,
-              max: 100,
-              divisions: 100,
-              label: '${ble.brightness}%',
-              onChanged: ble.supportsLegacyControls
-                  ? (value) => ble.setBrightness(value.round())
-                  : null,
-            ),
+            if (ble.supportsZyclZones) ...[
+              const SizedBox(height: 12),
+              for (final entry in [
+                (ZyclBrightnessChannel.dashboard, 'Deska rozdzielcza'),
+                (ZyclBrightnessChannel.doors, 'Drzwi'),
+                (ZyclBrightnessChannel.feet, 'Przestrzeń nóg'),
+              ])
+                _ZyclBrightnessSlider(
+                  channel: entry.$1,
+                  label: entry.$2,
+                  value: ble.zyclBrightness[
+                      ZyclBrightnessChannel.values.indexOf(entry.$1)],
+                ),
+            ] else ...[
+              Text('Jasność Całkowita: ${ble.brightness}%'),
+              if (ble.connected)
+                const Text(
+                    'Regulacja jasności nie została potwierdzona dla tego sterownika.'),
+              Slider(
+                value: ble.brightness.toDouble(),
+                min: 0,
+                max: 100,
+                divisions: 100,
+                label: '${ble.brightness}%',
+                onChanged: ble.supportsLegacyControls
+                    ? (value) => ble.setBrightness(value.round())
+                    : null,
+              ),
+            ],
           ]),
         ),
         const SizedBox(height: 16),
@@ -107,22 +122,45 @@ class ColorTab extends StatelessWidget {
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Strefy Oświetlenia',
                 style: Theme.of(context).textTheme.titleLarge),
-            const Text(
-                'Sterowanie poszczególnymi częściami samochodu jest niedostępne: nie określono ich komend.'),
-            for (final name in [
-              'Deska Rozdzielcza',
-              'Drzwi Przednie',
-              'Drzwi Tylne',
-              'Przestrzeń Nóg'
-            ])
-              SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(name),
-                  value: false,
-                  onChanged: null),
+            if (ble.supportsZyclZones)
+              const Text(
+                  'Wybierz strefę u góry ekranu, a następnie ustaw jej kolor.')
+            else
+              const Text(
+                  'Wybór stref jest dostępny po połączeniu ze sterownikiem ZYCL.'),
           ]),
         ),
       ],
     );
   }
+}
+
+class _ZyclBrightnessSlider extends StatelessWidget {
+  const _ZyclBrightnessSlider({
+    required this.channel,
+    required this.label,
+    required this.value,
+  });
+
+  final ZyclBrightnessChannel channel;
+  final String label;
+  final int value;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('$label: $value/9'),
+          Slider(
+            value: value.toDouble(),
+            min: 0,
+            max: 9,
+            divisions: 9,
+            label: '$value',
+            onChanged: (level) => context
+                .read<BleService>()
+                .setZyclBrightness(channel, level.round()),
+          ),
+        ],
+      );
 }

@@ -19,6 +19,7 @@ class BleService extends ChangeNotifier {
   StreamSubscription<BluetoothConnectionState>? _connectionSubscription;
   Timer? _colorTimer;
   Timer? _brightnessTimer;
+  Timer? _speedTimer;
   Future<void> _writeTail = Future.value();
   Future<bool>? _permissionRequest;
   bool _disposed = false;
@@ -43,6 +44,13 @@ class BleService extends ChangeNotifier {
   bool get supportsZyclZones => connected && _zyclController;
   bool get supportsLegacyControls => connected && !_zyclController;
   ZyclColorZone colorZone = ZyclColorZone.all;
+  final List<int> zyclBrightness = [0, 0, 0];
+  final Map<int, bool> zyclOptions = {};
+  int? selectedEffect;
+  int? selectedFullColorEffect;
+  int? selectedEffectSwitch;
+  int? selectedWelcomeMode;
+  int speed = 1;
 
   void _notify() {
     if (!_disposed) notifyListeners();
@@ -162,6 +170,7 @@ class BleService extends ChangeNotifier {
       scanning = false;
       _colorTimer?.cancel();
       _brightnessTimer?.cancel();
+      _speedTimer?.cancel();
       _connectionGeneration++;
       _writeCharacteristic = null;
       _zyclController = false;
@@ -185,6 +194,7 @@ class BleService extends ChangeNotifier {
           _device = null;
           _colorTimer?.cancel();
           _brightnessTimer?.cancel();
+          _speedTimer?.cancel();
           _setStatus('Rozłączono ze sterownikiem.');
         }
       });
@@ -228,6 +238,15 @@ class BleService extends ChangeNotifier {
       power = false;
       color = Colors.white;
       colorZone = ZyclColorZone.all;
+      zyclBrightness
+        ..clear()
+        ..addAll([0, 0, 0]);
+      zyclOptions.clear();
+      selectedEffect = null;
+      selectedFullColorEffect = null;
+      selectedEffectSwitch = null;
+      selectedWelcomeMode = null;
+      speed = 1;
       brightness = 100;
       flags1 = 0;
       flags2 = 0;
@@ -296,8 +315,9 @@ class BleService extends ChangeNotifier {
     return _send(packet, onSent: onSent);
   }
 
-  Future<bool> setPower(bool value) =>
-      _sendLegacy(LenzeProtocol.setPower(value), onSent: () => power = value);
+  Future<bool> setPower(bool value) => _zyclController
+      ? _send(ZyclProtocol.setPower(value), onSent: () => power = value)
+      : _sendLegacy(LenzeProtocol.setPower(value), onSent: () => power = value);
 
   void selectColorZone(ZyclColorZone zone) {
     if (!supportsZyclZones) {
@@ -335,6 +355,66 @@ class BleService extends ChangeNotifier {
     });
   }
 
+  Future<bool> setZyclBrightness(ZyclBrightnessChannel channel, int value) {
+    if (!_zyclController) {
+      _setStatus('Ta regulacja jest dostępna tylko dla sterownika ZYCL.');
+      return Future.value(false);
+    }
+    final index = ZyclBrightnessChannel.values.indexOf(channel);
+    zyclBrightness[index] = value;
+    brightness = value * 100 ~/ 9;
+    _notify();
+    return _send(ZyclProtocol.setBrightness(channel, value));
+  }
+
+  Future<bool> setFullColorEffect(int id) {
+    if (!_zyclController) return _unsupportedZycl();
+    return _send(ZyclProtocol.setFullColorEffect(id),
+        onSent: () => selectedFullColorEffect = id);
+  }
+
+  Future<bool> setSymphonyEffect(int id) {
+    if (!_zyclController) return _unsupportedZycl();
+    return _send(ZyclProtocol.setSymphonyEffect(id),
+        onSent: () => selectedEffect = id);
+  }
+
+  Future<bool> setEffectSwitch(int id) {
+    if (!_zyclController) return _unsupportedZycl();
+    return _send(ZyclProtocol.setEffectSwitch(id),
+        onSent: () => selectedEffectSwitch = id);
+  }
+
+  void setSpeed(int value) {
+    if (!_zyclController) {
+      _setStatus('Ta regulacja jest dostępna tylko dla sterownika ZYCL.');
+      return;
+    }
+    speed = value;
+    _notify();
+    _speedTimer?.cancel();
+    _speedTimer = Timer(const Duration(milliseconds: 100), () {
+      unawaited(_send(ZyclProtocol.setSpeed(value)));
+    });
+  }
+
+  Future<bool> setZyclOption(int command, bool enabled) {
+    if (!_zyclController) return _unsupportedZycl();
+    return _send(ZyclProtocol.setVehicleOption(command, enabled),
+        onSent: () => zyclOptions[command] = enabled);
+  }
+
+  Future<bool> setWelcomeMode(int id) {
+    if (!_zyclController) return _unsupportedZycl();
+    return _send(ZyclProtocol.setWelcomeMode(id),
+        onSent: () => selectedWelcomeMode = id);
+  }
+
+  Future<bool> _unsupportedZycl() {
+    _setStatus('Ta funkcja jest dostępna tylko dla sterownika ZYCL.');
+    return Future.value(false);
+  }
+
   Future<bool> setTrigger(
       {required bool secondByte, required int bit, required bool value}) {
     final mask = 1 << bit;
@@ -368,6 +448,7 @@ class BleService extends ChangeNotifier {
     _writeCharacteristic = null;
     _colorTimer?.cancel();
     _brightnessTimer?.cancel();
+    _speedTimer?.cancel();
     void cleanUp(Future<void>? operation) {
       if (operation != null) {
         unawaited(operation.catchError((Object error) {

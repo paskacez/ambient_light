@@ -25,11 +25,10 @@ Pozostałe sterowniki są obsługiwane według pierwotnej specyfikacji `FFE0`/`F
 Jeżeli sterownik ma inną nazwę, rozwiń listę „Pokaż wszystkie urządzenia BLE”;
 połączenie zostanie utrzymane wyłącznie wtedy, gdy urządzenie udostępnia
 wymaganą usługę i charakterystykę.
-W przypadku ZYCL sprawdź zmianę koloru przyciskami szybkich kolorów. Pozostałe
-funkcje są wyłączone, ponieważ ich komendy nie zostały potwierdzone. Wybór
-strefy 1 lub 2 jest eksperymentalny i wymaga sprawdzenia na urządzeniu; wybór
-„Wszystkie” używa sprawdzonej komendy. Nie testuj resetu fabrycznego, jeśli nie
-chcesz skasować ustawień sterownika.
+W przypadku ZYCL testuj pojedynczo kolor, jasność, tryby i przełączniki pojazdu
+na zaparkowanym samochodzie. Zatrzymaj się, jeśli reakcja sterownika nie
+odpowiada wybranej funkcji. Wybór strefy 1 lub 2 pozostaje eksperymentalny.
+Nie testuj resetu fabrycznego, jeśli nie chcesz skasować ustawień sterownika.
 
 Debug i testowe pakiety można zbudować poleceniami Fluttera powyżej.
 Wersja release przed instalacją lub publikacją musi zostać podpisana własnym
@@ -45,12 +44,14 @@ zawiera kluczy podpisu.
 
 ## Protokół i ograniczenia
 
-- Dla urządzeń rozpoznanych po nazwie `ZYCL` komenda koloru jest tekstem ASCII
-  `[06rrggbb]` zapisywanym do `FFE2`. Format wynika z lokalnego przechwycenia
-  czerwonego i niebieskiego w oryginalnej aplikacji; działanie tej implementacji
-  nadal wymaga testu w samochodzie. Powiadomienia `FFE1` są włączane, ale nie są
-  interpretowane. Zasilanie, jasność, funkcje pojazdu i ustawienia techniczne
-  są dla ZYCL wyłączone, aby nie wysyłać niepotwierdzonych komend.
+- Dla urządzeń rozpoznanych po nazwie `ZYCL` komendy są tekstem ASCII
+  zapisywanym do `FFE2`; `FFE1` jest włączane jako powiadomienia, ale ich treść
+  nie jest interpretowana. Zasilanie (`[0701]`/`[0700]`), jasność
+  (`[0101n]`, `[0102n]`, `[0200n]`), rodziny trybów (`[04nn]`, `[1Enn]`,
+  `[29nn]`, `[3Enn]`) oraz ustawień pojazdu (`[30nn]`–`[35nn]`, `[38nn]`,
+  `[44nn]`) zostały zaobserwowane w dzienniku oryginalnej aplikacji.
+  Implementacja umożliwia ich testowanie, ale identyfikatory części funkcji
+  nadal trzeba sprawdzić w samochodzie.
 - Eksperymentalne komendy `[10rrggbb]` (strefa 1) i `[09rrggbb]` (strefa 2)
   ustalono na podstawie lokalnej analizy aplikacji producenta. Nie potwierdzono
   jeszcze reakcji fizycznego sterownika ani rozmieszczenia stref w samochodzie.
@@ -58,9 +59,9 @@ zawiera kluczy podpisu.
   komendy zasilania mają sumy `0C` (ON) i `0B` (OFF), w przeciwieństwie do
   przykładowych wartości `08`/`07` z pierwotnej specyfikacji. Należy sprawdzić
   tę interpretację na innych sterownikach; nie dotyczy to komend ZYCL.
-- Sterowanie strefami, przełącznik „Aktywne Oświetlenie Ambientowe” oraz efekty
-  pozostają wyłączone: nie przekazano formatu ich komend lub identyfikatorów
-  trybów. Nie są wysyłane domyślne ani zgadywane wartości.
+- Interfejs nie pokazuje odczytu ustawień ze sterownika. Przełączniki pojazdu
+  pokazują wartości zmienione w bieżącej sesji, a poziomy początkowe są tylko
+  lokalnymi wartościami domyślnymi.
 - Protokół nie określa odczytu stanu ani potwierdzeń. Przełączniki pokazują
   lokalne wartości, a nie odczyt ze sterownika; po połączeniu przyjmowane są
   wartości początkowe interfejsu. Zmiana funkcji pojazdu wysyła oba bajty

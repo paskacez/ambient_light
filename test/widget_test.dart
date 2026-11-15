@@ -49,6 +49,8 @@ class FakeBleService extends BleService {
 
 class FakeZyclBleService extends FakeBleService {
   Color? selectedColor;
+  int? selectedBrightness;
+  int? selectedVehicleOption;
 
   @override
   bool get supportsLegacyControls => false;
@@ -60,10 +62,30 @@ class FakeZyclBleService extends FakeBleService {
   void setColor(Color value) {
     selectedColor = value;
   }
+
+  @override
+  Future<bool> setZyclBrightness(
+      ZyclBrightnessChannel channel, int value) async {
+    selectedBrightness = value;
+    return true;
+  }
+
+  @override
+  Future<bool> setFullColorEffect(int id) async {
+    selectedFullColorEffect = id;
+    return true;
+  }
+
+  @override
+  Future<bool> setZyclOption(int command, bool enabled) async {
+    selectedVehicleOption = command;
+    zyclOptions[command] = enabled;
+    return true;
+  }
 }
 
 void main() {
-  testWidgets('ZYCL pozwala wybrać kolor, ale blokuje nieznane komendy',
+  testWidgets('ZYCL udostępnia przechwycone kontrolki i blokuje Lenze',
       (tester) async {
     final ble = FakeZyclBleService();
     await tester.pumpWidget(ChangeNotifierProvider<BleService>.value(
@@ -71,8 +93,10 @@ void main() {
       child: const AmbientApp(),
     ));
     await tester.pumpAndSettle();
-    expect(tester.widget<Switch>(find.byType(Switch).first).onChanged, isNull);
-    expect(tester.widget<Slider>(find.byType(Slider).first).onChanged, isNull);
+    expect(
+        tester.widget<Switch>(find.byType(Switch).first).onChanged, isNotNull);
+    expect(
+        tester.widget<Slider>(find.byType(Slider).first).onChanged, isNotNull);
     await tester.tap(find.text('Strefa 1'));
     await tester.pump();
     expect(ble.colorZone, ZyclColorZone.zone1);
@@ -94,7 +118,16 @@ void main() {
     await tester.pumpAndSettle();
     final trigger = tester.widget<SwitchListTile>(
         find.widgetWithText(SwitchListTile, 'Światła Powitalne (Welcome)'));
-    expect(trigger.onChanged, isNull);
+    expect(trigger.onChanged, isNotNull);
+    await tester.tap(find.text('Światła Powitalne (Welcome)'));
+    await tester.pump();
+    expect(ble.selectedVehicleOption, 0x30);
+    expect(ble.zyclOptions[0x30], isTrue);
+
+    await tester.tap(find.text('Efekty').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tryb 1'));
+    expect(ble.selectedFullColorEffect, 0);
 
     await tester.tap(find.text('Ustawienia').last);
     await tester.pumpAndSettle();
@@ -131,7 +164,8 @@ void main() {
 
     await tester.tap(find.text('Efekty').last);
     await tester.pumpAndSettle();
-    expect(find.textContaining('nie podano identyfikatorów'), findsOneWidget);
+    expect(find.text('Tryby nie są dostępne dla tego typu sterownika.'),
+        findsOneWidget);
 
     await tester.tap(find.text('Ustawienia').last);
     await tester.pumpAndSettle();

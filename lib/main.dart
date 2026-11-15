@@ -86,8 +86,7 @@ class _HomeScreenState extends State<HomeScreen> {
             message: 'Zasilanie główne',
             child: Switch(
               value: ble.power,
-              onChanged:
-                  ble.supportsLegacyControls && !ble.busy ? ble.setPower : null,
+              onChanged: ble.connected && !ble.busy ? ble.setPower : null,
             ),
           ),
           const SizedBox(width: 8),
