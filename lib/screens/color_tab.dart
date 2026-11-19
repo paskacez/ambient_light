@@ -4,9 +4,12 @@ import 'package:provider/provider.dart';
 
 import '../protocol/zycl_protocol.dart';
 import '../services/ble_service.dart';
+import '../theme/ambientcar_theme.dart';
+import '../widgets/ambientcar_interior_diagram.dart';
+import '../widgets/ambientcar_section_header.dart';
 import '../widgets/glass_card.dart';
 
-class ColorTab extends StatelessWidget {
+class ColorTab extends StatefulWidget {
   const ColorTab({super.key});
 
   static const _presets = <String, Color>{
@@ -20,11 +23,125 @@ class ColorTab extends StatelessWidget {
   };
 
   @override
+  State<ColorTab> createState() => _ColorTabState();
+}
+
+class _ColorTabState extends State<ColorTab> {
+  ZyclBrightnessChannel _brightnessChannel = ZyclBrightnessChannel.dashboard;
+
+  @override
   Widget build(BuildContext context) {
     final ble = context.watch<BleService>();
+    final selectedBrightness =
+        ble.zyclBrightness[ZyclBrightnessChannel.values.indexOf(
+      _brightnessChannel,
+    )];
+    final brightnessLabel = switch (_brightnessChannel) {
+      ZyclBrightnessChannel.dashboard => 'Deska rozdzielcza',
+      ZyclBrightnessChannel.doors => 'Drzwi',
+      ZyclBrightnessChannel.feet => 'Przestrzeń nóg',
+    };
+    final colorHex = (ble.color.value & 0x00ffffff)
+        .toRadixString(16)
+        .padLeft(6, '0')
+        .toUpperCase();
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        const AmbientCarSectionHeader(
+          eyebrow: 'AmbientCar · Światło',
+          title: 'Zbuduj atmosferę',
+          subtitle: 'Dopasuj kolor wnętrza do swojego nastroju.',
+        ),
+        GlassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Wnętrze samochodu',
+                  style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 4),
+              Text(
+                'Podgląd z góry · dotknij obszaru, aby wybrać jasność.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              AmbientCarInteriorDiagram(
+                color: ble.connected ? ble.color : AmbientCarTheme.gold,
+                selectedBrightnessChannel: _brightnessChannel,
+                onBrightnessChannelSelected: (channel) =>
+                    setState(() => _brightnessChannel = channel),
+              ),
+              if (ble.supportsZyclZones)
+                Text(
+                  'Kolor na rysunku jest podglądem; fizyczny zakres Strefy 1/2 zależy od sterownika.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              if (ble.supportsZyclZones) ...[
+                const SizedBox(height: 8),
+                Text('$brightnessLabel: $selectedBrightness/9'),
+                Slider(
+                  value: selectedBrightness.toDouble(),
+                  min: 0,
+                  max: 9,
+                  divisions: 9,
+                  label: '$selectedBrightness',
+                  onChanged: ble.busy
+                      ? null
+                      : (level) => ble.setZyclBrightness(
+                            _brightnessChannel,
+                            level.round(),
+                          ),
+                ),
+              ] else
+                Text(
+                  ble.connected
+                      ? 'Ten sterownik nie udostępnia osobnej regulacji jasności sekcji.'
+                      : 'Podgląd ilustracyjny. Połącz sterownik ZYCL, aby zmieniać jasność sekcji.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        GlassCard(
+          padding: const EdgeInsets.all(14),
+          child: Row(children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: ble.color,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.white.withOpacity(0.28)),
+                boxShadow: [
+                  BoxShadow(
+                    color: ble.color.withOpacity(0.4),
+                    blurRadius: 18,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('AKTUALNY ODCIEŃ',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: AmbientCarTheme.muted,
+                            letterSpacing: 1.2,
+                          )),
+                  const SizedBox(height: 4),
+                  Text('#$colorHex',
+                      style: Theme.of(context).textTheme.titleMedium),
+                ],
+              ),
+            ),
+            Icon(Icons.light_mode_outlined,
+                color: AmbientCarTheme.gold.withOpacity(0.9)),
+          ]),
+        ),
+        const SizedBox(height: 16),
         GlassCard(
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -47,7 +164,7 @@ class ColorTab extends StatelessWidget {
                 onSelectionChanged: (value) => ble.selectColorZone(value.first),
               ),
               const Text(
-                  'Strefy są w wersji testowej; ich działanie wymaga sprawdzenia w samochodzie.'),
+                  'Kolor wyślesz do wybranej strefy. Jej fizyczny zakres zależy od sterownika.'),
             ],
             IgnorePointer(
               ignoring: !ble.connected,
@@ -63,20 +180,7 @@ class ColorTab extends StatelessWidget {
                 ),
               ),
             ),
-            if (ble.supportsZyclZones) ...[
-              const SizedBox(height: 12),
-              for (final entry in [
-                (ZyclBrightnessChannel.dashboard, 'Deska rozdzielcza'),
-                (ZyclBrightnessChannel.doors, 'Drzwi'),
-                (ZyclBrightnessChannel.feet, 'Przestrzeń nóg'),
-              ])
-                _ZyclBrightnessSlider(
-                  channel: entry.$1,
-                  label: entry.$2,
-                  value: ble.zyclBrightness[
-                      ZyclBrightnessChannel.values.indexOf(entry.$1)],
-                ),
-            ] else ...[
+            if (!ble.supportsZyclZones) ...[
               Text('Jasność Całkowita: ${ble.brightness}%'),
               if (ble.connected)
                 const Text(
@@ -104,7 +208,7 @@ class ColorTab extends StatelessWidget {
             Wrap(
               spacing: 10,
               runSpacing: 10,
-              children: _presets.entries
+              children: ColorTab._presets.entries
                   .map((entry) => ActionChip(
                         avatar: CircleAvatar(backgroundColor: entry.value),
                         label: Text(entry.key),
@@ -124,7 +228,7 @@ class ColorTab extends StatelessWidget {
                 style: Theme.of(context).textTheme.titleLarge),
             if (ble.supportsZyclZones)
               const Text(
-                  'Wybierz strefę u góry ekranu, a następnie ustaw jej kolor.')
+                  'Kolory można wysłać do całego zestawu lub do Strefy 1/2. Przypisanie tych stref do konkretnych elementów auta nie jest znane.')
             else
               const Text(
                   'Wybór stref jest dostępny po połączeniu ze sterownikiem ZYCL.'),
@@ -133,34 +237,4 @@ class ColorTab extends StatelessWidget {
       ],
     );
   }
-}
-
-class _ZyclBrightnessSlider extends StatelessWidget {
-  const _ZyclBrightnessSlider({
-    required this.channel,
-    required this.label,
-    required this.value,
-  });
-
-  final ZyclBrightnessChannel channel;
-  final String label;
-  final int value;
-
-  @override
-  Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('$label: $value/9'),
-          Slider(
-            value: value.toDouble(),
-            min: 0,
-            max: 9,
-            divisions: 9,
-            label: '$value',
-            onChanged: (level) => context
-                .read<BleService>()
-                .setZyclBrightness(channel, level.round()),
-          ),
-        ],
-      );
 }

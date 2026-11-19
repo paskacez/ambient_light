@@ -43,15 +43,22 @@ void main() {
   });
 
   test('koduje tryby, efekty, prędkość i ustawienia pojazdu', () {
-    expect(ascii.decode(ZyclProtocol.setFullColorEffect(0x13)), '[0413]');
-    expect(ascii.decode(ZyclProtocol.setSymphonyEffect(1)), '[1e01]');
+    expect(ascii.decode(ZyclProtocol.setFullColorEffect(20)), '[0414]');
+    expect(ascii.decode(ZyclProtocol.setSymphonyEffect(0)), '[1e00]');
+    expect(ascii.decode(ZyclProtocol.setSymphonyEffect(27)), '[1e1b]');
     expect(ascii.decode(ZyclProtocol.setEffectSwitch(6)), '[2906]');
+    expect(ascii.decode(ZyclProtocol.setSpeed(1)), '[3E01]');
     expect(ascii.decode(ZyclProtocol.setSpeed(100)), '[3E64]');
     expect(ascii.decode(ZyclProtocol.setVehicleOption(0x31, true)), '[3101]');
     expect(ascii.decode(ZyclProtocol.setVehicleOption(0x44, false)), '[4400]');
-    expect(ascii.decode(ZyclProtocol.setWelcomeMode(6)), '[3806]');
+    expect(ascii.decode(ZyclProtocol.setWelcomeMode(0)), '[3800]');
+    expect(ascii.decode(ZyclProtocol.setWelcomeMode(14)), '[380e]');
+    expect(() => ZyclProtocol.setFullColorEffect(21), throwsRangeError);
+    expect(() => ZyclProtocol.setSymphonyEffect(28), throwsRangeError);
+    expect(() => ZyclProtocol.setSpeed(0), throwsRangeError);
+    expect(() => ZyclProtocol.setSpeed(101), throwsRangeError);
     expect(() => ZyclProtocol.setEffectSwitch(7), throwsRangeError);
     expect(() => ZyclProtocol.setVehicleOption(0x99, true), throwsRangeError);
-    expect(() => ZyclProtocol.setWelcomeMode(14), throwsRangeError);
+    expect(() => ZyclProtocol.setWelcomeMode(15), throwsRangeError);
   });
 }

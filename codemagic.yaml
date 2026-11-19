@@ -1,0 +1,44 @@
+workflows:
+  ios_unsigned:
+    name: AmbientCar iOS (unsigned IPA for AltStore)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Pobierz zależności
+        script: flutter pub get
+      - name: Analiza i testy
+        script: |
+          set -euo pipefail
+          flutter analyze
+          flutter test
+      - name: Zbuduj aplikację iOS bez podpisu
+        script: flutter build ios --release --no-codesign
+      - name: Spakuj IPA do instalacji przez AltStore
+        script: |
+          set -euo pipefail
+
+          APP_PATH="$CM_BUILD_DIR/build/ios/iphoneos/Runner.app"
+          OUTPUT_DIR="$CM_BUILD_DIR/build/ios/ipa"
+          IPA_PATH="$OUTPUT_DIR/AmbientCar-unsigned.ipa"
+          PACKAGE_ROOT="$(mktemp -d)"
+          trap 'rm -rf "$PACKAGE_ROOT"' EXIT
+
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Nie znaleziono aplikacji iOS: $APP_PATH" >&2
+            exit 1
+          fi
+
+          mkdir -p "$PACKAGE_ROOT/Payload" "$OUTPUT_DIR"
+          ditto "$APP_PATH" "$PACKAGE_ROOT/Payload/Runner.app"
+          (cd "$PACKAGE_ROOT" && /usr/bin/zip -qry -y "$IPA_PATH" Payload)
+          /usr/bin/unzip -t "$IPA_PATH"
+          /usr/libexec/PlistBuddy \
+            -c 'Print :CFBundleIdentifier' \
+            "$PACKAGE_ROOT/Payload/Runner.app/Info.plist"
+    artifacts:
+      - build/ios/ipa/AmbientCar-unsigned.ipa
+      - /tmp/xcodebuild_logs/*.log

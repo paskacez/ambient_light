@@ -10,4 +10,32 @@ void main() {
     expect(BleDeviceFilter.isTargetName('Samsung'), isFalse);
     expect(BleDeviceFilter.isTargetName(''), isFalse);
   });
+
+  test('rozpoznaje protokół tylko dla nazw Lenze i ZYCL', () {
+    expect(
+      BleDeviceFilter.controllerTypeForName('ZYCL-PWD-6D19'),
+      BleControllerType.zycl,
+    );
+    expect(
+      BleDeviceFilter.controllerTypeForName('Lenze Ambient'),
+      BleControllerType.lenze,
+    );
+    expect(
+      BleDeviceFilter.controllerTypeForNames(
+          ['Ambient controller', 'Lenze Ambient']),
+      BleControllerType.lenze,
+    );
+    expect(
+      BleDeviceFilter.controllerTypeForName('AmbientCar LED'),
+      isNull,
+    );
+    expect(
+      BleDeviceFilter.controllerTypeForName('Lenze ZYCL'),
+      isNull,
+    );
+    expect(
+      BleDeviceFilter.controllerTypeForNames(['Lenze Ambient', 'ZYCL-1234']),
+      isNull,
+    );
+  });
 }

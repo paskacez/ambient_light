@@ -161,8 +161,15 @@ class BleService extends ChangeNotifier {
     }
   }
 
-  Future<void> connect(BluetoothDevice device) async {
+  Future<void> connect(BluetoothDevice device,
+      {BleControllerType? controllerType}) async {
     if (_connecting) return;
+    final type = controllerType ?? _controllerTypeFor(device);
+    if (type == null) {
+      _setStatus(
+          'Nie rozpoznano protokołu. Wybierz Lenze lub ZYCL dla tego sterownika.');
+      return;
+    }
     _connecting = true;
     _notify();
     try {
@@ -201,10 +208,7 @@ class BleService extends ChangeNotifier {
       final services = await device.discoverServices();
       BluetoothCharacteristic? characteristic;
       BluetoothCharacteristic? notificationCharacteristic;
-      final isZycl = BleDeviceFilter.isZyclName(device.platformName) ||
-          devices.any((result) =>
-              result.device.remoteId == device.remoteId &&
-              BleDeviceFilter.isZyclName(result.advertisementData.advName));
+      final isZycl = type == BleControllerType.zycl;
       for (final service in services) {
         if (service.uuid == Guid(LenzeProtocol.serviceUuid)) {
           for (final candidate in service.characteristics) {
@@ -270,6 +274,15 @@ class BleService extends ChangeNotifier {
       _connecting = false;
       _notify();
     }
+  }
+
+  BleControllerType? _controllerTypeFor(BluetoothDevice device) {
+    final names = <String>[device.platformName];
+    for (final result in devices) {
+      if (result.device.remoteId != device.remoteId) continue;
+      names.add(result.advertisementData.advName);
+    }
+    return BleDeviceFilter.controllerTypeForNames(names);
   }
 
   Future<bool> _send(List<int> packet, {VoidCallback? onSent}) {
@@ -390,6 +403,7 @@ class BleService extends ChangeNotifier {
       _setStatus('Ta regulacja jest dostępna tylko dla sterownika ZYCL.');
       return;
     }
+    RangeError.checkValueInInterval(value, 1, 100, 'value');
     speed = value;
     _notify();
     _speedTimer?.cancel();
@@ -408,6 +422,22 @@ class BleService extends ChangeNotifier {
     if (!_zyclController) return _unsupportedZycl();
     return _send(ZyclProtocol.setWelcomeMode(id),
         onSent: () => selectedWelcomeMode = id);
+  }
+
+  void clearSelectedEffect({required bool fullColor}) {
+    if (fullColor) {
+      selectedFullColorEffect = null;
+    } else {
+      selectedEffect = null;
+    }
+    _setStatus(
+        'Wybór odznaczono w aplikacji; sterownik może nadal wykonywać ostatnią komendę.');
+  }
+
+  void clearSelectedWelcomeMode() {
+    selectedWelcomeMode = null;
+    _setStatus(
+        'Wybór odznaczono w aplikacji; sterownik może nadal wykonywać ostatnią komendę.');
   }
 
   Future<bool> _unsupportedZycl() {

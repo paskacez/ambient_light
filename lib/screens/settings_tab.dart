@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import 'factory_settings_screen.dart';
 import '../services/ble_service.dart';
+import '../widgets/ambientcar_section_header.dart';
 import '../widgets/glass_card.dart';
 
 class SettingsTab extends StatefulWidget {
@@ -52,11 +54,29 @@ class _SettingsTabState extends State<SettingsTab> {
     if (confirmed == true) await ble.reset();
   }
 
+  Future<void> _openFactoryPanel() async {
+    final unlocked = await showDialog<bool>(
+      context: context,
+      builder: (_) => const _FactoryPinDialog(),
+    );
+    if (!mounted || unlocked != true) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const FactorySettingsScreen(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ble = context.watch<BleService>();
     final enabled = ble.supportsLegacyControls && !ble.busy;
     return ListView(padding: const EdgeInsets.all(16), children: [
+      const AmbientCarSectionHeader(
+        eyebrow: 'AmbientCar · Ustawienia',
+        title: 'Konfiguracja sterownika',
+        subtitle: 'Zaawansowane ustawienia Twojego zestawu.',
+      ),
       GlassCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Konfiguracja techniczna',
@@ -125,8 +145,88 @@ class _SettingsTabState extends State<SettingsTab> {
             icon: const Icon(Icons.warning_amber),
             label: const Text('Przywróć ustawienia fabryczne'),
           ),
+          const SizedBox(height: 24),
+          Text('Panel fabryczny',
+              style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          const Text(
+              'Zaawansowana konfiguracja diali, pasków świetlnych i przycisków sterownika.'),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _openFactoryPanel,
+              icon: const Icon(Icons.lock_outline),
+              label: const Text('Otwórz panel fabryczny'),
+            ),
+          ),
         ]),
       ),
     ]);
   }
+}
+
+class _FactoryPinDialog extends StatefulWidget {
+  const _FactoryPinDialog();
+
+  @override
+  State<_FactoryPinDialog> createState() => _FactoryPinDialogState();
+}
+
+class _FactoryPinDialogState extends State<_FactoryPinDialog> {
+  final _pinController = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _pinController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_pinController.text == '1689') {
+      Navigator.pop(context, true);
+    } else {
+      setState(() => _error = 'Nieprawidłowy kod PIN.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Panel fabryczny'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Wprowadź kod dostępu do zaawansowanej konfiguracji.'),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('factory-pin-field'),
+              controller: _pinController,
+              autofocus: true,
+              obscureText: true,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(4),
+              ],
+              decoration: InputDecoration(
+                labelText: 'Kod PIN',
+                errorText: _error,
+              ),
+              onSubmitted: (_) => _submit(),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Anuluj'),
+          ),
+          FilledButton(
+            onPressed: _submit,
+            child: const Text('Otwórz panel'),
+          ),
+        ],
+      );
 }

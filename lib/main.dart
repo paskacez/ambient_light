@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 
 import 'screens/color_tab.dart';
@@ -8,21 +9,27 @@ import 'screens/settings_tab.dart';
 import 'screens/vehicle_tab.dart';
 import 'services/ble_device_filter.dart';
 import 'services/ble_service.dart';
+import 'theme/ambientcar_theme.dart';
+import 'widgets/ambientcar_startup.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(ChangeNotifierProvider(
-    create: (_) => BleService()..initialize(),
-    child: const AmbientApp(),
+  final ble = BleService();
+  final startupReady = ble.initialize();
+  runApp(ChangeNotifierProvider<BleService>.value(
+    value: ble,
+    child: AmbientApp(startupReady: startupReady),
   ));
 }
 
 class AmbientApp extends StatelessWidget {
-  const AmbientApp({super.key});
+  const AmbientApp({super.key, this.startupReady});
+
+  final Future<bool>? startupReady;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'Oświetlenie Ambient',
+        title: 'AmbientCar',
         debugShowCheckedModeBanner: false,
         locale: const Locale('pl'),
         supportedLocales: const [Locale('pl')],
@@ -31,21 +38,11 @@ class AmbientApp extends StatelessWidget {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        theme: ThemeData(
-          brightness: Brightness.dark,
-          scaffoldBackgroundColor: const Color(0xff0f172a),
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xff00e5ff),
-            brightness: Brightness.dark,
-            primary: const Color(0xff00e5ff),
-            surface: const Color(0xff172337),
-          ),
-          useMaterial3: true,
-          appBarTheme: const AppBarTheme(backgroundColor: Color(0xff0f172a)),
-          sliderTheme: const SliderThemeData(
-              showValueIndicator: ShowValueIndicator.always),
+        theme: AmbientCarTheme.dark,
+        home: AmbientCarStartup(
+          ready: startupReady,
+          child: const HomeScreen(),
         ),
-        home: const HomeScreen(),
       );
 }
 
@@ -64,6 +61,10 @@ class _HomeScreenState extends State<HomeScreen> {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
+      backgroundColor: AmbientCarTheme.panel,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
       builder: (_) => const _DevicePicker(),
     );
     context.read<BleService>().startScan();
@@ -74,42 +75,107 @@ class _HomeScreenState extends State<HomeScreen> {
     final ble = context.watch<BleService>();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Oświetlenie Ambient'),
+        toolbarHeight: 76,
+        titleSpacing: 18,
+        title: SvgPicture.asset(
+          'assets/ambientcar-logo.svg',
+          width: 116,
+          height: 66,
+          fit: BoxFit.contain,
+          semanticsLabel: 'AmbientCar',
+        ),
         actions: [
           IconButton(
-            tooltip: 'Wyszukaj sterownik Bluetooth',
+            tooltip: ble.connected
+                ? 'Połączono. Wybierz inne urządzenie'
+                : 'Szukaj sterownika',
+            style: IconButton.styleFrom(
+              backgroundColor: AmbientCarTheme.panel,
+              foregroundColor:
+                  ble.connected ? AmbientCarTheme.gold : AmbientCarTheme.muted,
+            ),
             onPressed: _showDevices,
-            icon: Icon(Icons.bluetooth,
-                color: ble.connected ? Colors.greenAccent : Colors.redAccent),
+            icon: Icon(ble.connected
+                ? Icons.bluetooth_connected
+                : Icons.bluetooth_searching),
           ),
-          Tooltip(
-            message: 'Zasilanie główne',
-            child: Switch(
-              value: ble.power,
-              onChanged: ble.connected && !ble.busy ? ble.setPower : null,
+          Padding(
+            padding: const EdgeInsets.only(left: 2, right: 12),
+            child: Tooltip(
+              message: 'Zasilanie główne',
+              child: Switch(
+                value: ble.power,
+                onChanged: ble.connected && !ble.busy ? ble.setPower : null,
+              ),
             ),
           ),
-          const SizedBox(width: 8),
         ],
       ),
       body: Column(
         children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-            color: Colors.white.withOpacity(0.04),
-            child: Row(children: [
-              Icon(ble.connected ? Icons.link : Icons.link_off,
-                  size: 18,
-                  color: ble.connected ? Colors.greenAccent : Colors.redAccent),
-              const SizedBox(width: 8),
-              Expanded(child: Text(ble.status)),
-            ]),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              decoration: BoxDecoration(
+                color: AmbientCarTheme.panel,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AmbientCarTheme.outline),
+              ),
+              child: Row(children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: ble.connected
+                        ? AmbientCarTheme.gold
+                        : AmbientCarTheme.muted,
+                    shape: BoxShape.circle,
+                    boxShadow: ble.connected
+                        ? [
+                            BoxShadow(
+                              color: AmbientCarTheme.gold.withOpacity(0.55),
+                              blurRadius: 8,
+                            )
+                          ]
+                        : null,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    ble.status,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Colors.white.withOpacity(0.88),
+                        ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  ble.connected
+                      ? 'AKTYWNE'
+                      : ble.scanning
+                          ? 'SZUKANIE'
+                          : 'OFFLINE',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: ble.connected
+                            ? AmbientCarTheme.gold
+                            : AmbientCarTheme.muted,
+                        letterSpacing: 1,
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+              ]),
+            ),
           ),
           Expanded(child: IndexedStack(index: _index, children: _tabs)),
         ],
       ),
       bottomNavigationBar: NavigationBar(
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         selectedIndex: _index,
         onDestinationSelected: (index) => setState(() => _index = index),
         destinations: const [
@@ -199,9 +265,52 @@ class _DevicePickerState extends State<_DevicePicker> {
                               '${isTarget ? 'Sterownik' : 'Inne urządzenie BLE'}'
                               ' • ${result.device.remoteId} • ${result.rssi} dBm',
                             ),
-                            onTap: () {
+                            onTap: () async {
+                              final controllerType =
+                                  BleDeviceFilter.controllerTypeForNames([
+                                result.advertisementData.advName,
+                                result.device.platformName,
+                              ]);
+                              final selectedType = controllerType ??
+                                  await showDialog<BleControllerType>(
+                                    context: context,
+                                    builder: (dialogContext) => AlertDialog(
+                                      title:
+                                          const Text('Wybierz typ sterownika'),
+                                      content: const Text(
+                                        'Marka auta nie określa protokołu Bluetooth. Wybierz typ zgodny ze sterownikiem. Jeśli nie masz pewności, anuluj.',
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(dialogContext),
+                                          child: const Text('Anuluj'),
+                                        ),
+                                        TextButton(
+                                          onPressed: () => Navigator.pop(
+                                            dialogContext,
+                                            BleControllerType.lenze,
+                                          ),
+                                          child: const Text('Lenze'),
+                                        ),
+                                        TextButton(
+                                          onPressed: () => Navigator.pop(
+                                            dialogContext,
+                                            BleControllerType.zycl,
+                                          ),
+                                          child: const Text('ZYCL'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                              if (!context.mounted || selectedType == null) {
+                                return;
+                              }
                               Navigator.pop(context);
-                              ble.connect(result.device);
+                              await ble.connect(
+                                result.device,
+                                controllerType: selectedType,
+                              );
                             },
                           );
                         },

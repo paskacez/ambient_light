@@ -2,10 +2,36 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../services/ble_service.dart';
+import '../widgets/ambientcar_section_header.dart';
 import '../widgets/glass_card.dart';
+
+class _WelcomeMode {
+  const _WelcomeMode(this.name, this.color);
+
+  final String name;
+  final Color color;
+}
 
 class VehicleTab extends StatelessWidget {
   const VehicleTab({super.key});
+
+  static const _welcomeModes = [
+    _WelcomeMode('Czerwono-pomarańczowy 1', Color(0xffe82900)),
+    _WelcomeMode('Czerwono-pomarańczowy 2', Color(0xfffc3700)),
+    _WelcomeMode('Żółty', Color(0xfff7fc02)),
+    _WelcomeMode('Zielony', Color(0xff00fe00)),
+    _WelcomeMode('Cyjan', Color(0xff32feff)),
+    _WelcomeMode('Niebieski 1', Color(0xff0a22f0)),
+    _WelcomeMode('Fioletowy', Color(0xff712bf1)),
+    _WelcomeMode('Koralowy 1', Color(0xffe63539)),
+    _WelcomeMode('Różowy', Color(0xffe842f3)),
+    _WelcomeMode('Biały', Color(0xffffffff)),
+    _WelcomeMode('Miętowy 1', Color(0xff7af893)),
+    _WelcomeMode('Miętowy 2', Color(0xff8bfab6)),
+    _WelcomeMode('Koralowy 2', Color(0xffe7464c)),
+    _WelcomeMode('Zielony pastelowy', Color(0xffcdfca6)),
+    _WelcomeMode('Niebieski 2', Color(0xff5970fc)),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -35,6 +61,11 @@ class VehicleTab extends StatelessWidget {
     }
 
     return ListView(padding: const EdgeInsets.all(16), children: [
+      const AmbientCarSectionHeader(
+        eyebrow: 'AmbientCar · Samochód',
+        title: 'Sterowanie pojazdem',
+        subtitle: 'Zarządzaj oświetleniem i funkcjami wnętrza.',
+      ),
       GlassCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Funkcje pojazdu',
@@ -43,6 +74,8 @@ class VehicleTab extends StatelessWidget {
               ? 'Sterownik nie odczytuje bieżących ustawień. Wartości przełączników pokazują tylko zmiany wysłane w tej sesji; sprawdź reakcję każdej funkcji w samochodzie.'
               : 'Połącz sterownik ZYCL, aby zmieniać ustawienia pojazdu.'),
           if (isZycl) ...[
+            const Text(
+                'Jeśli funkcja nie reaguje, sprawdź zgodność z modelem auta i konfigurację sterownika (np. ustawienia DIP, jeśli są używane). Konfiguracja innej marki nie jest uniwersalna.'),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Aktywne Oświetlenie Ambientowe'),
@@ -60,14 +93,29 @@ class VehicleTab extends StatelessWidget {
             const SizedBox(height: 12),
             Text('Tryb świateł powitalnych',
                 style: Theme.of(context).textTheme.titleMedium),
+            const Text(
+                'Ponowne dotknięcie odznacza wybór w aplikacji. Nie wyłącza trybu w sterowniku.'),
             Wrap(
               spacing: 8,
+              runSpacing: 8,
               children: [
-                for (var id = 1; id <= 13; id++)
+                for (var id = 0; id < _welcomeModes.length; id++)
                   ChoiceChip(
-                    label: Text('$id'),
+                    avatar: CircleAvatar(
+                      backgroundColor: _welcomeModes[id].color,
+                      radius: 8,
+                    ),
+                    label: Text(_welcomeModes[id].name),
                     selected: ble.selectedWelcomeMode == id,
-                    onSelected: ble.busy ? null : (_) => ble.setWelcomeMode(id),
+                    onSelected: ble.busy
+                        ? null
+                        : (selected) {
+                            if (!selected) {
+                              ble.clearSelectedWelcomeMode();
+                            } else {
+                              ble.setWelcomeMode(id);
+                            }
+                          },
                   ),
               ],
             ),

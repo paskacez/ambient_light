@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../services/ble_service.dart';
+import '../theme/ambientcar_theme.dart';
+import '../widgets/ambientcar_interior_diagram.dart';
+import '../widgets/ambientcar_section_header.dart';
 import '../widgets/glass_card.dart';
 
 class EffectsTab extends StatefulWidget {
@@ -14,51 +17,57 @@ class EffectsTab extends StatefulWidget {
 class _EffectsTabState extends State<EffectsTab> {
   int _modeGroup = 0;
   static const _fullColorModes = [
-    'Tryb 1',
-    'Tryb 2',
-    'Tryb 3',
-    'Tryb 4',
-    'Tryb 5',
-    'Tryb 6',
-    'Tryb 7',
-    'Tryb 8',
-    'Tryb 9',
-    'Tryb 10',
-    'Tryb 11',
-    'Tryb 12',
-    'Tryb 13',
-    'Tryb 14',
-    'Tryb 15',
-    'Tryb 16',
-    'Tryb 17',
-    'Tryb 18',
-    'Tryb 19',
-    'Tryb 20',
+    'Kolor stały 1',
+    'Kolor stały 2',
+    'Kolor stały 3',
+    'Oddech 1',
+    'Oddech 2',
+    'Oddech 3',
+    'Gradient 1',
+    'Gradient 2',
+    'Gradient 3',
+    'Gradient 4',
+    'Gradient 5',
+    'Gradient 6',
+    'Stroboskop 1',
+    'Stroboskop 2',
+    'Stroboskop 3',
+    'Rytm muzyki 1',
+    'Rytm muzyki 2',
+    'Rytm muzyki 3',
+    'Tryb sportowy 1',
+    'Tryb sportowy 2',
+    'Tryb sportowy 3',
   ];
   static const _symphonyModes = [
     'Symfonia 1',
     'Symfonia 2',
     'Symfonia 3',
-    'Symfonia 4',
-    'Symfonia 5',
-    'Symfonia 6',
-    'Symfonia 7',
-    'Symfonia 8',
-    'Symfonia 9',
-    'Symfonia 10',
-    'Symfonia 11',
-    'Symfonia 12',
-    'Symfonia 13',
-    'Symfonia 14',
-    'Symfonia 15',
-    'Symfonia 16',
-    'Symfonia 17',
-    'Symfonia 18',
-    'Symfonia 19',
-    'Symfonia 20',
-    'Symfonia 21',
-    'Symfonia 22',
-    'Symfonia 23',
+    'Smuga światła 1',
+    'Smuga światła 2',
+    'Smuga światła 3',
+    'Smuga światła 4',
+    'Smuga światła 5',
+    'Smuga światła 6',
+    'Smuga światła 7',
+    'Smuga światła 8',
+    'Smuga światła 9',
+    'Świetlny ogon 1',
+    'Świetlny ogon 2',
+    'Świetlny ogon 3',
+    'Rytm muzyki 1',
+    'Rytm muzyki 2',
+    'Rytm muzyki 3',
+    'Rytm muzyki 4',
+    'Rytm muzyki 5',
+    'Rytm muzyki 6',
+    'Tryb sportowy 1',
+    'Tryb sportowy 2',
+    'Tryb sportowy 3',
+    'Synchronizacja RGB',
+    'Narastająca sekwencja 1',
+    'Narastająca sekwencja 2',
+    'Narastająca sekwencja 3',
   ];
   static const _quickEffects = [
     'Pulsowanie',
@@ -74,14 +83,43 @@ class _EffectsTabState extends State<EffectsTab> {
     final ble = context.watch<BleService>();
     final isZycl = ble.supportsZyclZones;
     final modes = _modeGroup == 0 ? _fullColorModes : _symphonyModes;
-    final selectedMode = _modeGroup == 0
-        ? ble.selectedFullColorEffect
-        : ble.selectedEffect == null
+    final selectedMode =
+        _modeGroup == 0 ? ble.selectedFullColorEffect : ble.selectedEffect;
+    final activeEffect = selectedMode != null
+        ? modes[selectedMode]
+        : ble.selectedEffectSwitch == null
             ? null
-            : ble.selectedEffect! - 1;
+            : _quickEffects[ble.selectedEffectSwitch! - 1];
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        const AmbientCarSectionHeader(
+          eyebrow: 'AmbientCar · Efekty',
+          title: 'Efekty i animacje',
+          subtitle: 'Wybierz scenę świetlną i ustaw jej tempo.',
+        ),
+        GlassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Podgląd kabiny',
+                  style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 12),
+              AmbientCarInteriorDiagram(
+                color: ble.connected ? ble.color : AmbientCarTheme.gold,
+                compact: true,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                activeEffect == null
+                    ? 'Efekty obejmują całe oświetlenie; protokół nie potwierdza wyboru pojedynczej sekcji.'
+                    : '$activeEffect · efekt dla całego oświetlenia',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
         GlassCard(
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -112,9 +150,16 @@ class _EffectsTabState extends State<EffectsTab> {
                       selected: selectedMode == index,
                       onSelected: ble.busy
                           ? null
-                          : (_) => _modeGroup == 0
-                              ? ble.setFullColorEffect(index)
-                              : ble.setSymphonyEffect(index + 1),
+                          : (selected) {
+                              if (!selected) {
+                                ble.clearSelectedEffect(
+                                    fullColor: _modeGroup == 0);
+                              } else if (_modeGroup == 0) {
+                                ble.setFullColorEffect(index);
+                              } else {
+                                ble.setSymphonyEffect(index);
+                              }
+                            },
                     ),
                 ],
               ),
@@ -139,9 +184,9 @@ class _EffectsTabState extends State<EffectsTab> {
               Text('Prędkość animacji: ${ble.speed}%'),
               Slider(
                 value: ble.speed.toDouble(),
-                min: 0,
+                min: 1,
                 max: 100,
-                divisions: 100,
+                divisions: 99,
                 label: '${ble.speed}%',
                 onChanged: (value) => ble.setSpeed(value.round()),
               ),

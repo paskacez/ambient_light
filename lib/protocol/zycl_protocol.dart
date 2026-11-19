@@ -39,10 +39,10 @@ class ZyclProtocol {
   }
 
   static List<int> setFullColorEffect(int effectId) =>
-      _setIndexedCommand(0x04, effectId, 0x13);
+      _setIndexedCommand(0x04, effectId, 0x14);
 
   static List<int> setSymphonyEffect(int effectId) =>
-      _setIndexedCommand(0x1e, effectId, 0x17);
+      _setIndexedCommand(0x1e, effectId, 0x1b);
 
   static List<int> setEffectSwitch(int effectId) {
     RangeError.checkValueInInterval(effectId, 1, 6, 'effectId');
@@ -50,7 +50,7 @@ class ZyclProtocol {
   }
 
   static List<int> setSpeed(int speed) {
-    RangeError.checkValueInInterval(speed, 0, 255, 'speed');
+    RangeError.checkValueInInterval(speed, 1, 100, 'speed');
     return ascii.encode('[3E${_hexByte(speed)}]');
   }
 
@@ -62,7 +62,7 @@ class ZyclProtocol {
   }
 
   static List<int> setWelcomeMode(int modeId) {
-    RangeError.checkValueInInterval(modeId, 1, 13, 'modeId');
+    RangeError.checkValueInInterval(modeId, 0, 14, 'modeId');
     return ascii.encode('[38${_hexByte(modeId)}]');
   }
 
