@@ -4,6 +4,14 @@ enum ZyclColorZone { all, zone1, zone2 }
 
 enum ZyclBrightnessChannel { dashboard, doors, feet }
 
+enum ZyclBrightnessPartition { upperLower, frontRear }
+
+enum ZyclControlMethod { carAndPhone, phoneOnly }
+
+enum ZyclLightMode { off, on, followHeadlights }
+
+enum ZyclDoorWarningColor { red, yellow, pink, blue }
+
 class ZyclProtocol {
   static const serviceUuid = '0000ffe0-0000-1000-8000-00805f9b34fb';
   static const notifyUuid = '0000ffe1-0000-1000-8000-00805f9b34fb';
@@ -28,14 +36,42 @@ class ZyclProtocol {
   static List<int> setPower(bool enabled) =>
       ascii.encode(enabled ? '[0701]' : '[0700]');
 
+  static List<int> setLightMode(ZyclLightMode mode) => ascii.encode(
+        switch (mode) {
+          ZyclLightMode.off => '[0700]',
+          ZyclLightMode.on => '[0701]',
+          ZyclLightMode.followHeadlights => '[0702]',
+        },
+      );
+
+  static List<int> setBrightnessPartition(ZyclBrightnessPartition partition) =>
+      ascii.encode(switch (partition) {
+        ZyclBrightnessPartition.upperLower => '[1400]',
+        ZyclBrightnessPartition.frontRear => '[1401]',
+      });
+
+  static List<int> setNightDimming(bool enabled) =>
+      ascii.encode(enabled ? '[1A01]' : '[1A00]');
+
+  static List<int> setControlMethod(ZyclControlMethod method) =>
+      ascii.encode(switch (method) {
+        ZyclControlMethod.carAndPhone => '[5100]',
+        ZyclControlMethod.phoneOnly => '[5101]',
+      });
+
   static List<int> setBrightness(ZyclBrightnessChannel channel, int level) {
     RangeError.checkValueInInterval(level, 0, 9, 'level');
     final command = switch (channel) {
-      ZyclBrightnessChannel.dashboard => '[0101$level]',
-      ZyclBrightnessChannel.doors => '[0102$level]',
-      ZyclBrightnessChannel.feet => '[0200$level]',
+      ZyclBrightnessChannel.dashboard => '[02000$level]',
+      ZyclBrightnessChannel.doors => '[01010$level]',
+      ZyclBrightnessChannel.feet => '[01020$level]',
     };
     return ascii.encode(command);
+  }
+
+  static List<int> setSoundSensitivity(int level) {
+    RangeError.checkValueInInterval(level, 0, 9, 'level');
+    return ascii.encode('[03000$level]');
   }
 
   static List<int> setFullColorEffect(int effectId) =>
@@ -50,9 +86,12 @@ class ZyclProtocol {
   }
 
   static List<int> setSpeed(int speed) {
-    RangeError.checkValueInInterval(speed, 1, 100, 'speed');
-    return ascii.encode('[3E${_hexByte(speed)}]');
+    RangeError.checkValueInInterval(speed, 1, 5, 'speed');
+    return ascii.encode('[0B${_hexByte(speed)}]');
   }
+
+  static List<int> setDirection(bool reversed) =>
+      ascii.encode(reversed ? '[0C01]' : '[0C00]');
 
   static List<int> setVehicleOption(int command, bool enabled) {
     if (![0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x44].contains(command)) {
@@ -61,10 +100,16 @@ class ZyclProtocol {
     return ascii.encode('[${_hexByte(command)}${enabled ? '01' : '00'}]');
   }
 
-  static List<int> setWelcomeMode(int modeId) {
-    RangeError.checkValueInInterval(modeId, 0, 14, 'modeId');
-    return ascii.encode('[38${_hexByte(modeId)}]');
+  static List<int> setWelcomeColor(int colorId) {
+    RangeError.checkValueInInterval(colorId, 0, 14, 'colorId');
+    return ascii.encode('[38${_hexByte(colorId)}]');
   }
+
+  static List<int> setWelcomeMode(int modeId) =>
+      _setIndexedCommand(0x39, modeId, 5);
+
+  static List<int> setDoorWarningColor(ZyclDoorWarningColor color) =>
+      _setIndexedCommand(0x46, color.index, 3);
 
   static List<int> _setIndexedCommand(int command, int id, int maxId) {
     RangeError.checkValueInInterval(id, 0, maxId, 'id');

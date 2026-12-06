@@ -17,67 +17,58 @@ class EffectsTab extends StatefulWidget {
 class _EffectsTabState extends State<EffectsTab> {
   int _modeGroup = 0;
   static const _fullColorModes = [
-    'Kolor stały 1',
-    'Kolor stały 2',
-    'Kolor stały 3',
-    'Oddech 1',
-    'Oddech 2',
-    'Oddech 3',
-    'Gradient 1',
-    'Gradient 2',
-    'Gradient 3',
-    'Gradient 4',
-    'Gradient 5',
-    'Gradient 6',
-    'Stroboskop 1',
-    'Stroboskop 2',
-    'Stroboskop 3',
-    'Rytm muzyki 1',
-    'Rytm muzyki 2',
-    'Rytm muzyki 3',
-    'Tryb sportowy 1',
-    'Tryb sportowy 2',
-    'Tryb sportowy 3',
+    'Kolor stały',
+    'Wielokolorowy',
+    'Losowy kolor',
+    'Tryb Full Color 4',
+    'Tryb Full Color 5',
+    'Tryb Full Color 6',
+    'Tryb Full Color 7',
+    'Tryb Full Color 8',
+    'Tryb Full Color 9',
+    'Tryb Full Color 10',
+    'Tryb Full Color 11',
+    'Tryb Full Color 12',
+    'Tryb Full Color 13',
+    'Tryb Full Color 14',
+    'Tryb Full Color 15',
+    'Tryb Full Color 16',
+    'Tryb Full Color 17',
+    'Tryb Full Color 18',
+    'Tryb Full Color 19',
+    'Tryb Full Color 20',
+    'Tryb Full Color 21',
   ];
   static const _symphonyModes = [
-    'Symfonia 1',
-    'Symfonia 2',
-    'Symfonia 3',
-    'Smuga światła 1',
-    'Smuga światła 2',
-    'Smuga światła 3',
-    'Smuga światła 4',
-    'Smuga światła 5',
-    'Smuga światła 6',
-    'Smuga światła 7',
-    'Smuga światła 8',
-    'Smuga światła 9',
-    'Świetlny ogon 1',
-    'Świetlny ogon 2',
-    'Świetlny ogon 3',
-    'Rytm muzyki 1',
-    'Rytm muzyki 2',
-    'Rytm muzyki 3',
-    'Rytm muzyki 4',
-    'Rytm muzyki 5',
-    'Rytm muzyki 6',
-    'Tryb sportowy 1',
-    'Tryb sportowy 2',
-    'Tryb sportowy 3',
-    'Synchronizacja RGB',
-    'Narastająca sekwencja 1',
-    'Narastająca sekwencja 2',
-    'Narastająca sekwencja 3',
-  ];
-  static const _quickEffects = [
-    'Pulsowanie',
-    'Tęcza',
-    'Stroboskop',
+    'Symfonia',
+    'Cień światła',
     'Oddech',
-    'Fala',
-    'Rytm muzyki',
+    'Smuga światła',
+    'Rozsuwanie',
+    'Fala światła',
+    'Odsłanianie kurtyny',
+    'Zasłanianie kurtyny',
+    'Piętrzenie',
+    'Goniące światło',
+    'Magia',
+    'Meteor',
+    'Świetlny ogon · wielokolorowy',
+    'Świetlny ogon · wiele kolorów',
+    'Świetlny ogon · jeden kolor',
+    'Rytm · spektrum',
+    'Rytm · rozciąganie',
+    'Rytm · fala światła',
+    'Rytm · przyciąganie',
+    'Rytm · wiązka światła',
+    'Rytm · jeden kolor',
+    'Sport · rozciąganie',
+    'Sport · przyciąganie',
+    'Sport · czerwony i niebieski',
+    'Synchronizacja RGB',
+    'Tryb Symphony 26',
+    'Tryb Symphony 27',
+    'Tryb Symphony 28',
   ];
-
   @override
   Widget build(BuildContext context) {
     final ble = context.watch<BleService>();
@@ -89,7 +80,7 @@ class _EffectsTabState extends State<EffectsTab> {
         ? modes[selectedMode]
         : ble.selectedEffectSwitch == null
             ? null
-            : _quickEffects[ble.selectedEffectSwitch! - 1];
+            : 'Wariant ${ble.selectedEffectSwitch}';
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -113,7 +104,7 @@ class _EffectsTabState extends State<EffectsTab> {
               Text(
                 activeEffect == null
                     ? 'Efekty obejmują całe oświetlenie; protokół nie potwierdza wyboru pojedynczej sekcji.'
-                    : '$activeEffect · efekt dla całego oświetlenia',
+                    : '$activeEffect · ostatni wybór w aplikacji, bez potwierdzenia sterownika',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
@@ -137,6 +128,12 @@ class _EffectsTabState extends State<EffectsTab> {
                   : null,
             ),
             const SizedBox(height: 16),
+            if (isZycl && _modeGroup == 0)
+              const Text(
+                  'Działanie trybów Full Color 4–21 nie zostało potwierdzone.'),
+            if (isZycl && _modeGroup == 1)
+              const Text(
+                  'Działanie trybów Symphony 26–28 nie zostało potwierdzone.'),
             if (!isZycl)
               const Text('Połącz sterownik ZYCL, aby zmieniać tryby.')
             else
@@ -151,7 +148,9 @@ class _EffectsTabState extends State<EffectsTab> {
                       onSelected: ble.busy
                           ? null
                           : (selected) {
-                              if (!selected) {
+                              if (_modeGroup == 0 && index == 0 && !selected) {
+                                ble.setFullColorEffect(index);
+                              } else if (!selected) {
                                 ble.clearSelectedEffect(
                                     fullColor: _modeGroup == 0);
                               } else if (_modeGroup == 0) {
@@ -165,7 +164,9 @@ class _EffectsTabState extends State<EffectsTab> {
               ),
             if (isZycl) ...[
               const SizedBox(height: 20),
-              const Text('Szybkie efekty'),
+              const Text('Warianty efektu'),
+              const Text(
+                  'Wariant może zmieniać kolory bieżącej animacji; wynik zależy od trybu i sterownika.'),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -173,7 +174,7 @@ class _EffectsTabState extends State<EffectsTab> {
                 children: [
                   for (var id = 1; id <= 6; id++)
                     ChoiceChip(
-                      label: Text(_quickEffects[id - 1]),
+                      label: Text('Wariant $id'),
                       selected: ble.selectedEffectSwitch == id,
                       onSelected:
                           ble.busy ? null : (_) => ble.setEffectSwitch(id),
@@ -181,14 +182,26 @@ class _EffectsTabState extends State<EffectsTab> {
                 ],
               ),
               const SizedBox(height: 16),
-              Text('Prędkość animacji: ${ble.speed}%'),
+              Text('Prędkość animacji: ${ble.speed}/5'),
               Slider(
                 value: ble.speed.toDouble(),
                 min: 1,
-                max: 100,
-                divisions: 99,
-                label: '${ble.speed}%',
+                max: 5,
+                divisions: 4,
+                label: '${ble.speed}/5',
                 onChanged: (value) => ble.setSpeed(value.round()),
+              ),
+              const SizedBox(height: 16),
+              const Text('Kierunek animacji'),
+              const SizedBox(height: 8),
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, label: Text('Do przodu')),
+                  ButtonSegment(value: true, label: Text('Do tyłu')),
+                ],
+                selected: {ble.reversed},
+                onSelectionChanged:
+                    ble.busy ? null : (value) => ble.setDirection(value.first),
               ),
             ],
             if (ble.connected && !isZycl)

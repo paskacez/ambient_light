@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../protocol/zycl_protocol.dart';
 import '../services/ble_service.dart';
 import '../widgets/ambientcar_section_header.dart';
 import '../widgets/glass_card.dart';
 
-class _WelcomeMode {
-  const _WelcomeMode(this.name, this.color);
+class _WelcomeColor {
+  const _WelcomeColor(this.name, this.color);
 
   final String name;
   final Color color;
@@ -16,21 +17,30 @@ class VehicleTab extends StatelessWidget {
   const VehicleTab({super.key});
 
   static const _welcomeModes = [
-    _WelcomeMode('Czerwono-pomarańczowy 1', Color(0xffe82900)),
-    _WelcomeMode('Czerwono-pomarańczowy 2', Color(0xfffc3700)),
-    _WelcomeMode('Żółty', Color(0xfff7fc02)),
-    _WelcomeMode('Zielony', Color(0xff00fe00)),
-    _WelcomeMode('Cyjan', Color(0xff32feff)),
-    _WelcomeMode('Niebieski 1', Color(0xff0a22f0)),
-    _WelcomeMode('Fioletowy', Color(0xff712bf1)),
-    _WelcomeMode('Koralowy 1', Color(0xffe63539)),
-    _WelcomeMode('Różowy', Color(0xffe842f3)),
-    _WelcomeMode('Biały', Color(0xffffffff)),
-    _WelcomeMode('Miętowy 1', Color(0xff7af893)),
-    _WelcomeMode('Miętowy 2', Color(0xff8bfab6)),
-    _WelcomeMode('Koralowy 2', Color(0xffe7464c)),
-    _WelcomeMode('Zielony pastelowy', Color(0xffcdfca6)),
-    _WelcomeMode('Niebieski 2', Color(0xff5970fc)),
+    'Obwód deski',
+    'Obwód drzwi',
+    'Drzwi i powrót',
+    'Cztery drzwi 1',
+    'Cztery drzwi 2',
+    'Cztery drzwi 3',
+  ];
+
+  static const _welcomeColors = [
+    _WelcomeColor('Czerwono-pomarańczowy 1', Color(0xffe82900)),
+    _WelcomeColor('Czerwono-pomarańczowy 2', Color(0xfffc3700)),
+    _WelcomeColor('Żółty', Color(0xfff7fc02)),
+    _WelcomeColor('Zielony', Color(0xff00fe00)),
+    _WelcomeColor('Cyjan', Color(0xff32feff)),
+    _WelcomeColor('Niebieski 1', Color(0xff0a22f0)),
+    _WelcomeColor('Fioletowy', Color(0xff712bf1)),
+    _WelcomeColor('Koralowy 1', Color(0xffe63539)),
+    _WelcomeColor('Różowy', Color(0xffe842f3)),
+    _WelcomeColor('Biały', Color(0xffffffff)),
+    _WelcomeColor('Miętowy 1', Color(0xff7af893)),
+    _WelcomeColor('Miętowy 2', Color(0xff8bfab6)),
+    _WelcomeColor('Koralowy 2', Color(0xffe7464c)),
+    _WelcomeColor('Zielony pastelowy', Color(0xffcdfca6)),
+    _WelcomeColor('Niebieski 2', Color(0xff5970fc)),
   ];
 
   @override
@@ -79,17 +89,50 @@ class VehicleTab extends StatelessWidget {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Aktywne Oświetlenie Ambientowe'),
+              subtitle: ble.selectedLightMode == ZyclLightMode.followHeadlights
+                  ? const Text(
+                      'Tryb reflektorów wybrany w tej sesji. Przełącznik pokazuje poprzedni wybór ręczny; zmień tryb w ustawieniach.')
+                  : null,
               value: ble.power,
-              onChanged: ble.busy ? null : (value) => ble.setPower(value),
+              onChanged: ble.busy ||
+                      ble.selectedLightMode == ZyclLightMode.followHeadlights
+                  ? null
+                  : (value) => ble.setPower(value),
             ),
             zyclSwitch('Światła Powitalne (Welcome)', 0x30),
             const Divider(),
             zyclSwitch('Ostrzeżenie o Otwarciu Drzwi', 0x31),
-            zyclSwitch('Ostrzeżenie o Prędkości', 0x32),
-            zyclSwitch('Sygnalizacja Niezapiętych Pasów', 0x33),
-            zyclSwitch('Sygnalizacja Czujników Cofania', 0x34),
-            zyclSwitch('Dynamiczny Kierunkowskaz', 0x35),
-            zyclSwitch('Sygnalizacja Świateł Awaryjnych', 0x44),
+            Text('Kolor ostrzeżenia drzwi',
+                style: Theme.of(context).textTheme.titleMedium),
+            const Text(
+                'Wybór pokazuje tylko kolor wysłany w tej sesji, nie odczyt ze sterownika.'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final entry in const {
+                  ZyclDoorWarningColor.red: 'Czerwony',
+                  ZyclDoorWarningColor.yellow: 'Żółty',
+                  ZyclDoorWarningColor.pink: 'Różowy',
+                  ZyclDoorWarningColor.blue: 'Niebieski',
+                }.entries)
+                  ChoiceChip(
+                    label: Text(entry.value),
+                    selected: ble.selectedDoorWarningColor == entry.key,
+                    onSelected: ble.busy
+                        ? null
+                        : (_) => ble.setDoorWarningColor(entry.key),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            const Text(
+                'Poniższe funkcje mogą nie być obsługiwane. Oryginalna aplikacja zgłaszała brak obsługi na testowanym zestawie.'),
+            zyclSwitch('Powiązanie z radarem', 0x32),
+            zyclSwitch('Ostrzeżenie o Prędkości', 0x33),
+            zyclSwitch('Powiązanie ze skrętem', 0x34),
+            zyclSwitch('Powiązanie z klimatyzacją', 0x35),
+            zyclSwitch('Powiązanie z martwym polem', 0x44),
             const SizedBox(height: 12),
             Text('Tryb świateł powitalnych',
                 style: Theme.of(context).textTheme.titleMedium),
@@ -101,11 +144,7 @@ class VehicleTab extends StatelessWidget {
               children: [
                 for (var id = 0; id < _welcomeModes.length; id++)
                   ChoiceChip(
-                    avatar: CircleAvatar(
-                      backgroundColor: _welcomeModes[id].color,
-                      radius: 8,
-                    ),
-                    label: Text(_welcomeModes[id].name),
+                    label: Text(_welcomeModes[id]),
                     selected: ble.selectedWelcomeMode == id,
                     onSelected: ble.busy
                         ? null
@@ -114,6 +153,34 @@ class VehicleTab extends StatelessWidget {
                               ble.clearSelectedWelcomeMode();
                             } else {
                               ble.setWelcomeMode(id);
+                            }
+                          },
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text('Kolor świateł powitalnych',
+                style: Theme.of(context).textTheme.titleMedium),
+            const Text('Ponowne dotknięcie odznacza wybór tylko w aplikacji.'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (var id = 0; id < _welcomeColors.length; id++)
+                  ChoiceChip(
+                    avatar: CircleAvatar(
+                      backgroundColor: _welcomeColors[id].color,
+                      radius: 8,
+                    ),
+                    label: Text(_welcomeColors[id].name),
+                    selected: ble.selectedWelcomeColor == id,
+                    onSelected: ble.busy
+                        ? null
+                        : (selected) {
+                            if (!selected) {
+                              ble.clearSelectedWelcomeColor();
+                            } else {
+                              ble.setWelcomeColor(id);
                             }
                           },
                   ),

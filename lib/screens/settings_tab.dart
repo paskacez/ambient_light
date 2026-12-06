@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import 'factory_settings_screen.dart';
+import '../protocol/zycl_protocol.dart';
 import '../services/ble_service.dart';
 import '../widgets/ambientcar_section_header.dart';
 import '../widgets/glass_card.dart';
@@ -77,6 +78,109 @@ class _SettingsTabState extends State<SettingsTab> {
         title: 'Konfiguracja sterownika',
         subtitle: 'Zaawansowane ustawienia Twojego zestawu.',
       ),
+      if (ble.supportsZyclZones) ...[
+        GlassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Czułość dźwięku: ${ble.soundSensitivity}/9',
+                  style: Theme.of(context).textTheme.titleMedium),
+              const Text(
+                  'Wartość jest lokalna; reakcja zależy od sterownika i warunków dźwiękowych.'),
+              Slider(
+                value: ble.soundSensitivity.toDouble(),
+                min: 0,
+                max: 9,
+                divisions: 9,
+                label: '${ble.soundSensitivity}/9',
+                onChanged: ble.busy
+                    ? null
+                    : (value) => ble.setSoundSensitivity(value.round()),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        GlassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Jasność i sterowanie',
+                  style: Theme.of(context).textTheme.titleLarge),
+              const Text(
+                  'Wybór pokazuje tylko komendy wysłane w tej sesji, nie stan sterownika. Początkowo ustawienia są nieznane.'),
+              const SizedBox(height: 16),
+              Text('Podział jasności',
+                  style: Theme.of(context).textTheme.titleMedium),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final entry in const {
+                  ZyclBrightnessPartition.upperLower: 'Góra i dół',
+                  ZyclBrightnessPartition.frontRear: 'Przód i tył',
+                }.entries)
+                  ChoiceChip(
+                    label: Text(entry.value),
+                    selected: ble.selectedBrightnessPartition == entry.key,
+                    onSelected: ble.busy
+                        ? null
+                        : (_) => ble.setZyclBrightnessPartition(entry.key),
+                  ),
+              ]),
+              const SizedBox(height: 12),
+              Text('Przyciemnianie nocne',
+                  style: Theme.of(context).textTheme.titleMedium),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final entry in const {
+                  false: 'Nocne wyłączone',
+                  true: 'Nocne włączone',
+                }.entries)
+                  ChoiceChip(
+                    label: Text(entry.value),
+                    selected: ble.selectedNightDimming == entry.key,
+                    onSelected: ble.busy
+                        ? null
+                        : (_) => ble.setZyclNightDimming(entry.key),
+                  ),
+              ]),
+              const SizedBox(height: 12),
+              Text('Metoda sterowania',
+                  style: Theme.of(context).textTheme.titleMedium),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final entry in const {
+                  ZyclControlMethod.carAndPhone: 'Samochód i telefon',
+                  ZyclControlMethod.phoneOnly: 'Tylko telefon',
+                }.entries)
+                  ChoiceChip(
+                    label: Text(entry.value),
+                    selected: ble.selectedControlMethod == entry.key,
+                    onSelected: ble.busy
+                        ? null
+                        : (_) => ble.setZyclControlMethod(entry.key),
+                  ),
+              ]),
+              const SizedBox(height: 12),
+              Text('Tryb włączania',
+                  style: Theme.of(context).textTheme.titleMedium),
+              const Text(
+                  'W trybie reflektorów rzeczywisty stan światła zależy od auta. Ręczne włączenie lub wyłączenie zastępuje ten tryb.'),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final entry in const {
+                  ZyclLightMode.on: 'Włącz',
+                  ZyclLightMode.off: 'Wyłącz',
+                  ZyclLightMode.followHeadlights: 'Podążaj za reflektorami',
+                }.entries)
+                  ChoiceChip(
+                    label: Text(entry.value),
+                    selected: ble.selectedLightMode == entry.key,
+                    onSelected: ble.busy
+                        ? null
+                        : (_) => ble.setZyclLightMode(entry.key),
+                  ),
+              ]),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+      ],
       GlassCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Konfiguracja techniczna',

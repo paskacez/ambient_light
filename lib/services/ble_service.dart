@@ -8,10 +8,19 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'ble_device_filter.dart';
+import 'last_controller_store.dart';
 import '../protocol/lenze_protocol.dart';
 import '../protocol/zycl_protocol.dart';
 
 class BleService extends ChangeNotifier {
+  BleService({
+    @visibleForTesting LastControllerStore? lastControllerStore,
+    @visibleForTesting Future<bool> Function()? bluetoothReady,
+  })  : _lastControllerStore = lastControllerStore ?? LastControllerStore(),
+        _bluetoothReady = bluetoothReady ?? _isBluetoothReady;
+
+  final LastControllerStore _lastControllerStore;
+  final Future<bool> Function() _bluetoothReady;
   BluetoothDevice? _device;
   BluetoothCharacteristic? _writeCharacteristic;
   StreamSubscription<List<ScanResult>>? _scanSubscription;
@@ -20,6 +29,7 @@ class BleService extends ChangeNotifier {
   Timer? _colorTimer;
   Timer? _brightnessTimer;
   Timer? _speedTimer;
+  Timer? _soundSensitivityTimer;
   Future<void> _writeTail = Future.value();
   Future<bool>? _permissionRequest;
   bool _disposed = false;
@@ -27,6 +37,7 @@ class BleService extends ChangeNotifier {
   bool _zyclController = false;
   int _pendingWrites = 0;
   int _connectionGeneration = 0;
+  int _userActionGeneration = 0;
 
   List<ScanResult> devices = [];
   Color color = Colors.white;
@@ -46,11 +57,18 @@ class BleService extends ChangeNotifier {
   ZyclColorZone colorZone = ZyclColorZone.all;
   final List<int> zyclBrightness = [0, 0, 0];
   final Map<int, bool> zyclOptions = {};
+  ZyclBrightnessPartition? selectedBrightnessPartition;
+  bool? selectedNightDimming;
+  ZyclControlMethod? selectedControlMethod;
+  ZyclLightMode? selectedLightMode;
   int? selectedEffect;
   int? selectedFullColorEffect;
   int? selectedEffectSwitch;
   int? selectedWelcomeMode;
+  int? selectedWelcomeColor;
+  ZyclDoorWarningColor? selectedDoorWarningColor;
   int speed = 1;
+  int soundSensitivity = 0;
 
   void _notify() {
     if (!_disposed) notifyListeners();
@@ -62,6 +80,45 @@ class BleService extends ChangeNotifier {
   }
 
   Future<bool> initialize() => _permissionRequest ??= _requestPermissions();
+
+  static Future<bool> _isBluetoothReady() async {
+    if (!await FlutterBluePlus.isSupported) return false;
+    final state = await FlutterBluePlus.adapterState
+        .firstWhere((state) => state != BluetoothAdapterState.unknown)
+        .timeout(const Duration(seconds: 5));
+    return state == BluetoothAdapterState.on;
+  }
+
+  Future<void> reconnectLastDevice() async {
+    final generation = _userActionGeneration;
+    try {
+      if (!await initialize() || _disposed) return;
+      final last = await _lastControllerStore.load();
+      if (last == null || _disposed || generation != _userActionGeneration) {
+        return;
+      }
+      if (!await _bluetoothReady()) {
+        if (!_disposed && generation == _userActionGeneration) {
+          _setStatus('Włącz Bluetooth, aby połączyć zapamiętany sterownik.');
+        }
+        return;
+      }
+      if (_disposed ||
+          generation != _userActionGeneration ||
+          connected ||
+          scanning ||
+          _connecting) {
+        return;
+      }
+      await connect(BluetoothDevice.fromId(last.id), controllerType: last.type);
+    } catch (error) {
+      debugPrint('Błąd ponownego łączenia: $error');
+      if (!_disposed && generation == _userActionGeneration) {
+        _setStatus(
+            'Nie udało się połączyć zapamiętanego sterownika. Wyszukaj go ponownie.');
+      }
+    }
+  }
 
   Future<bool> _requestPermissions() async {
     try {
@@ -94,6 +151,7 @@ class BleService extends ChangeNotifier {
 
   Future<void> startScan() async {
     if (scanning || _connecting) return;
+    _userActionGeneration++;
     scanning = true;
     _setStatus('Skanowanie...');
     // Permission denials can be corrected in system settings and retried.
@@ -111,8 +169,7 @@ class BleService extends ChangeNotifier {
         _setStatus('Urządzenie nie obsługuje Bluetooth LE.');
         return;
       }
-      final adapter = await FlutterBluePlus.adapterState.first;
-      if (adapter != BluetoothAdapterState.on) {
+      if (!await _bluetoothReady()) {
         scanning = false;
         _setStatus('Włącz Bluetooth, aby wyszukać sterownik.');
         return;
@@ -164,6 +221,7 @@ class BleService extends ChangeNotifier {
   Future<void> connect(BluetoothDevice device,
       {BleControllerType? controllerType}) async {
     if (_connecting) return;
+    _userActionGeneration++;
     final type = controllerType ?? _controllerTypeFor(device);
     if (type == null) {
       _setStatus(
@@ -178,6 +236,7 @@ class BleService extends ChangeNotifier {
       _colorTimer?.cancel();
       _brightnessTimer?.cancel();
       _speedTimer?.cancel();
+      _soundSensitivityTimer?.cancel();
       _connectionGeneration++;
       _writeCharacteristic = null;
       _zyclController = false;
@@ -202,6 +261,7 @@ class BleService extends ChangeNotifier {
           _colorTimer?.cancel();
           _brightnessTimer?.cancel();
           _speedTimer?.cancel();
+          _soundSensitivityTimer?.cancel();
           _setStatus('Rozłączono ze sterownikiem.');
         }
       });
@@ -246,17 +306,34 @@ class BleService extends ChangeNotifier {
         ..clear()
         ..addAll([0, 0, 0]);
       zyclOptions.clear();
+      selectedBrightnessPartition = null;
+      selectedNightDimming = null;
+      selectedControlMethod = null;
+      selectedLightMode = null;
       selectedEffect = null;
       selectedFullColorEffect = null;
       selectedEffectSwitch = null;
       selectedWelcomeMode = null;
+      selectedWelcomeColor = null;
+      selectedDoorWarningColor = null;
       speed = 1;
+      soundSensitivity = 0;
       brightness = 100;
       flags1 = 0;
       flags2 = 0;
       reversed = false;
       legacy = false;
       _setStatus('Połączono ze sterownikiem');
+      try {
+        await _lastControllerStore
+            .save(LastController(id: device.remoteId.str, type: type));
+      } catch (error) {
+        debugPrint('Błąd zapisywania sterownika: $error');
+        if (_device == device && !_disposed) {
+          _setStatus(
+              'Połączono, ale nie udało się zapamiętać sterownika do ponownego połączenia.');
+        }
+      }
     } catch (error) {
       _writeCharacteristic = null;
       _zyclController = false;
@@ -329,8 +406,38 @@ class BleService extends ChangeNotifier {
   }
 
   Future<bool> setPower(bool value) => _zyclController
-      ? _send(ZyclProtocol.setPower(value), onSent: () => power = value)
+      ? _send(ZyclProtocol.setPower(value), onSent: () {
+          power = value;
+          selectedLightMode = value ? ZyclLightMode.on : ZyclLightMode.off;
+        })
       : _sendLegacy(LenzeProtocol.setPower(value), onSent: () => power = value);
+
+  Future<bool> setZyclLightMode(ZyclLightMode mode) {
+    if (!_zyclController) return _unsupportedZycl();
+    if (mode != ZyclLightMode.followHeadlights) {
+      return setPower(mode == ZyclLightMode.on);
+    }
+    return _send(ZyclProtocol.setLightMode(mode),
+        onSent: () => selectedLightMode = mode);
+  }
+
+  Future<bool> setZyclBrightnessPartition(ZyclBrightnessPartition partition) {
+    if (!_zyclController) return _unsupportedZycl();
+    return _send(ZyclProtocol.setBrightnessPartition(partition),
+        onSent: () => selectedBrightnessPartition = partition);
+  }
+
+  Future<bool> setZyclNightDimming(bool enabled) {
+    if (!_zyclController) return _unsupportedZycl();
+    return _send(ZyclProtocol.setNightDimming(enabled),
+        onSent: () => selectedNightDimming = enabled);
+  }
+
+  Future<bool> setZyclControlMethod(ZyclControlMethod method) {
+    if (!_zyclController) return _unsupportedZycl();
+    return _send(ZyclProtocol.setControlMethod(method),
+        onSent: () => selectedControlMethod = method);
+  }
 
   void selectColorZone(ZyclColorZone zone) {
     if (!supportsZyclZones) {
@@ -403,12 +510,26 @@ class BleService extends ChangeNotifier {
       _setStatus('Ta regulacja jest dostępna tylko dla sterownika ZYCL.');
       return;
     }
-    RangeError.checkValueInInterval(value, 1, 100, 'value');
+    RangeError.checkValueInInterval(value, 1, 5, 'value');
     speed = value;
     _notify();
     _speedTimer?.cancel();
     _speedTimer = Timer(const Duration(milliseconds: 100), () {
       unawaited(_send(ZyclProtocol.setSpeed(value)));
+    });
+  }
+
+  void setSoundSensitivity(int value) {
+    if (!_zyclController) {
+      _setStatus('Ta regulacja jest dostępna tylko dla sterownika ZYCL.');
+      return;
+    }
+    RangeError.checkValueInInterval(value, 0, 9, 'value');
+    soundSensitivity = value;
+    _notify();
+    _soundSensitivityTimer?.cancel();
+    _soundSensitivityTimer = Timer(const Duration(milliseconds: 100), () {
+      unawaited(_send(ZyclProtocol.setSoundSensitivity(value)));
     });
   }
 
@@ -424,6 +545,18 @@ class BleService extends ChangeNotifier {
         onSent: () => selectedWelcomeMode = id);
   }
 
+  Future<bool> setWelcomeColor(int id) {
+    if (!_zyclController) return _unsupportedZycl();
+    return _send(ZyclProtocol.setWelcomeColor(id),
+        onSent: () => selectedWelcomeColor = id);
+  }
+
+  Future<bool> setDoorWarningColor(ZyclDoorWarningColor color) {
+    if (!_zyclController) return _unsupportedZycl();
+    return _send(ZyclProtocol.setDoorWarningColor(color),
+        onSent: () => selectedDoorWarningColor = color);
+  }
+
   void clearSelectedEffect({required bool fullColor}) {
     if (fullColor) {
       selectedFullColorEffect = null;
@@ -436,6 +569,12 @@ class BleService extends ChangeNotifier {
 
   void clearSelectedWelcomeMode() {
     selectedWelcomeMode = null;
+    _setStatus(
+        'Wybór odznaczono w aplikacji; sterownik może nadal wykonywać ostatnią komendę.');
+  }
+
+  void clearSelectedWelcomeColor() {
+    selectedWelcomeColor = null;
     _setStatus(
         'Wybór odznaczono w aplikacji; sterownik może nadal wykonywać ostatnią komendę.');
   }
@@ -459,8 +598,9 @@ class BleService extends ChangeNotifier {
     });
   }
 
-  Future<bool> setDirection(bool value) =>
-      _sendLegacy(LenzeProtocol.setWireDirection(value),
+  Future<bool> setDirection(bool value) => _zyclController
+      ? _send(ZyclProtocol.setDirection(value), onSent: () => reversed = value)
+      : _sendLegacy(LenzeProtocol.setWireDirection(value),
           onSent: () => reversed = value);
 
   Future<bool> setLegacy(bool value) =>
@@ -479,6 +619,7 @@ class BleService extends ChangeNotifier {
     _colorTimer?.cancel();
     _brightnessTimer?.cancel();
     _speedTimer?.cancel();
+    _soundSensitivityTimer?.cancel();
     void cleanUp(Future<void>? operation) {
       if (operation != null) {
         unawaited(operation.catchError((Object error) {

@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 
+import 'protocol/zycl_protocol.dart';
 import 'screens/color_tab.dart';
 import 'screens/effects_tab.dart';
 import 'screens/settings_tab.dart';
@@ -16,6 +19,7 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final ble = BleService();
   final startupReady = ble.initialize();
+  unawaited(ble.reconnectLastDevice());
   runApp(ChangeNotifierProvider<BleService>.value(
     value: ble,
     child: AmbientApp(startupReady: startupReady),
@@ -73,6 +77,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final ble = context.watch<BleService>();
+    final followsHeadlights = ble.supportsZyclZones &&
+        ble.selectedLightMode == ZyclLightMode.followHeadlights;
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 76,
@@ -102,10 +108,14 @@ class _HomeScreenState extends State<HomeScreen> {
           Padding(
             padding: const EdgeInsets.only(left: 2, right: 12),
             child: Tooltip(
-              message: 'Zasilanie główne',
+              message: followsHeadlights
+                  ? 'Tryb reflektorów: wybierz włączenie lub wyłączenie w ustawieniach'
+                  : 'Zasilanie główne',
               child: Switch(
                 value: ble.power,
-                onChanged: ble.connected && !ble.busy ? ble.setPower : null,
+                onChanged: ble.connected && !ble.busy && !followsHeadlights
+                    ? ble.setPower
+                    : null,
               ),
             ),
           ),

@@ -6,6 +6,7 @@ import 'package:ambient_light/screens/color_tab.dart';
 import 'package:ambient_light/screens/effects_tab.dart';
 import 'package:ambient_light/screens/factory_settings_screen.dart';
 import 'package:ambient_light/screens/settings_tab.dart';
+import 'package:ambient_light/screens/vehicle_tab.dart';
 import 'package:ambient_light/services/ble_service.dart';
 import 'package:ambient_light/widgets/ambientcar_startup.dart';
 import 'package:flutter/material.dart';
@@ -54,14 +55,87 @@ class FakeBleService extends BleService {
 
 class FakeZyclBleService extends FakeBleService {
   Color? selectedColor;
+  final List<int> sentFullColorEffects = [];
   int? selectedBrightness;
   int? selectedVehicleOption;
+  int? selectedSpeed;
+  int? selectedSoundSensitivity;
+  int? sentEffectSwitch;
+  ZyclDoorWarningColor? sentDoorWarningColor;
+  bool? selectedDirection;
+  bool rejectNewSettings = false;
 
   @override
   bool get supportsLegacyControls => false;
 
   @override
   bool get supportsZyclZones => true;
+
+  @override
+  Future<bool> setPower(bool value) async {
+    power = value;
+    selectedLightMode = value ? ZyclLightMode.on : ZyclLightMode.off;
+    notifyListeners();
+    return true;
+  }
+
+  @override
+  Future<bool> setZyclLightMode(ZyclLightMode mode) async {
+    if (rejectNewSettings) return false;
+    if (mode != ZyclLightMode.followHeadlights) {
+      return setPower(mode == ZyclLightMode.on);
+    }
+    selectedLightMode = mode;
+    notifyListeners();
+    return true;
+  }
+
+  @override
+  Future<bool> setZyclBrightnessPartition(
+      ZyclBrightnessPartition partition) async {
+    if (rejectNewSettings) return false;
+    selectedBrightnessPartition = partition;
+    notifyListeners();
+    return true;
+  }
+
+  @override
+  Future<bool> setZyclNightDimming(bool enabled) async {
+    if (rejectNewSettings) return false;
+    selectedNightDimming = enabled;
+    notifyListeners();
+    return true;
+  }
+
+  @override
+  Future<bool> setZyclControlMethod(ZyclControlMethod method) async {
+    if (rejectNewSettings) return false;
+    selectedControlMethod = method;
+    notifyListeners();
+    return true;
+  }
+
+  @override
+  void setSpeed(int value) {
+    selectedSpeed = value;
+    speed = value;
+    notifyListeners();
+  }
+
+  @override
+  void setSoundSensitivity(int value) {
+    selectedSoundSensitivity = value;
+    soundSensitivity = value;
+    notifyListeners();
+  }
+
+  @override
+  Future<bool> setDirection(bool value) async {
+    selectedDirection = value;
+    reversed = value;
+    notifyListeners();
+    return true;
+  }
 
   @override
   void setColor(Color value) {
@@ -77,6 +151,7 @@ class FakeZyclBleService extends FakeBleService {
 
   @override
   Future<bool> setFullColorEffect(int id) async {
+    sentFullColorEffects.add(id);
     selectedFullColorEffect = id;
     notifyListeners();
     return true;
@@ -90,8 +165,31 @@ class FakeZyclBleService extends FakeBleService {
   }
 
   @override
+  Future<bool> setEffectSwitch(int id) async {
+    sentEffectSwitch = id;
+    selectedEffectSwitch = id;
+    notifyListeners();
+    return true;
+  }
+
+  @override
   Future<bool> setWelcomeMode(int id) async {
     selectedWelcomeMode = id;
+    notifyListeners();
+    return true;
+  }
+
+  @override
+  Future<bool> setWelcomeColor(int id) async {
+    selectedWelcomeColor = id;
+    notifyListeners();
+    return true;
+  }
+
+  @override
+  Future<bool> setDoorWarningColor(ZyclDoorWarningColor color) async {
+    sentDoorWarningColor = color;
+    selectedDoorWarningColor = color;
     notifyListeners();
     return true;
   }
@@ -105,6 +203,298 @@ class FakeZyclBleService extends FakeBleService {
 }
 
 void main() {
+  testWidgets('warianty nie sugerują niepotwierdzonych efektów',
+      (tester) async {
+    final ble = FakeZyclBleService();
+    await tester.pumpWidget(ChangeNotifierProvider<BleService>.value(
+      value: ble,
+      child: const MaterialApp(home: Scaffold(body: EffectsTab())),
+    ));
+    await tester.scrollUntilVisible(
+      find.text('Wariant 6'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Pulsowanie'), findsNothing);
+    expect(find.text('Stroboskop'), findsNothing);
+    await tester.tap(find.text('Wariant 6'));
+    await tester.pump();
+    expect(ble.sentEffectSwitch, 6);
+    expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Wariant 6'))
+            .selected,
+        isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    ble.dispose();
+  });
+
+  testWidgets('nazwy pierwszych trybów odpowiadają porównaniu z oryginałem',
+      (tester) async {
+    final ble = FakeZyclBleService();
+    await tester.pumpWidget(ChangeNotifierProvider<BleService>.value(
+      value: ble,
+      child: const MaterialApp(home: Scaffold(body: EffectsTab())),
+    ));
+    await tester.ensureVisible(find.text('Wielokolorowy'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Wielokolorowy'));
+    await tester.pump();
+    expect(ble.sentFullColorEffects, [1]);
+    await tester.ensureVisible(find.text('Losowy kolor'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Losowy kolor'));
+    await tester.pump();
+    expect(ble.sentFullColorEffects, [1, 2]);
+    await tester.ensureVisible(find.text('Symphony'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Symphony'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Oddech'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Oddech'));
+    await tester.pump();
+    expect(ble.selectedEffect, 2);
+    await tester.pumpWidget(const SizedBox.shrink());
+    ble.dispose();
+  });
+
+  testWidgets('ustawienia ZYCL nie zgadują stanu i reagują na wybór',
+      (tester) async {
+    final ble = FakeZyclBleService();
+    await tester.pumpWidget(ChangeNotifierProvider<BleService>.value(
+      value: ble,
+      child: const MaterialApp(home: Scaffold(body: SettingsTab())),
+    ));
+    for (final label in [
+      'Góra i dół',
+      'Przód i tył',
+      'Nocne wyłączone',
+      'Nocne włączone',
+      'Samochód i telefon',
+      'Tylko telefon',
+      'Włącz',
+      'Wyłącz',
+      'Podążaj za reflektorami',
+    ]) {
+      await tester.ensureVisible(find.text(label));
+      await tester.pumpAndSettle();
+      expect(
+          tester
+              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label))
+              .selected,
+          isFalse);
+    }
+
+    Future<void> tapChoice(String label) async {
+      await tester.ensureVisible(find.text(label));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pump();
+    }
+
+    await tapChoice('Góra i dół');
+    expect(ble.selectedBrightnessPartition, ZyclBrightnessPartition.upperLower);
+    await tapChoice('Przód i tył');
+    expect(ble.selectedBrightnessPartition, ZyclBrightnessPartition.frontRear);
+    await tapChoice('Nocne włączone');
+    expect(ble.selectedNightDimming, isTrue);
+    await tapChoice('Nocne wyłączone');
+    expect(ble.selectedNightDimming, isFalse);
+    await tapChoice('Tylko telefon');
+    expect(ble.selectedControlMethod, ZyclControlMethod.phoneOnly);
+    await tapChoice('Samochód i telefon');
+    expect(ble.selectedControlMethod, ZyclControlMethod.carAndPhone);
+    await tapChoice('Podążaj za reflektorami');
+    expect(ble.selectedLightMode, ZyclLightMode.followHeadlights);
+    await tapChoice('Włącz');
+    expect(ble.selectedLightMode, ZyclLightMode.on);
+    expect(ble.power, isTrue);
+    await tapChoice('Wyłącz');
+    expect(ble.selectedLightMode, ZyclLightMode.off);
+    expect(ble.power, isFalse);
+
+    ble.rejectNewSettings = true;
+    await tapChoice('Góra i dół');
+    expect(ble.selectedBrightnessPartition, ZyclBrightnessPartition.frontRear);
+    await tester.pumpWidget(const SizedBox.shrink());
+    ble.dispose();
+  });
+
+  testWidgets('tryb reflektorów blokuje niejednoznaczne przełączniki zasilania',
+      (tester) async {
+    final ble = FakeZyclBleService();
+    await tester.pumpWidget(ChangeNotifierProvider<BleService>.value(
+      value: ble,
+      child: const AmbientApp(),
+    ));
+    await tester.pumpAndSettle();
+    await ble.setZyclLightMode(ZyclLightMode.followHeadlights);
+    await tester.pump();
+    expect(tester.widget<Switch>(find.byType(Switch).first).onChanged, isNull);
+    await tester.tap(find.text('Pojazd').last);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<SwitchListTile>(find.widgetWithText(
+              SwitchListTile, 'Aktywne Oświetlenie Ambientowe'))
+          .onChanged,
+      isNull,
+    );
+    expect(find.textContaining('poprzedni wybór ręczny'), findsOneWidget);
+    await ble.setZyclLightMode(ZyclLightMode.on);
+    await tester.pump();
+    expect(
+        tester.widget<Switch>(find.byType(Switch).first).onChanged, isNotNull);
+    expect(ble.power, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    ble.dispose();
+  });
+
+  testWidgets('nowe ustawienia mieszczą się przy powiększonym tekście',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final ble = FakeZyclBleService();
+    await tester.pumpWidget(ChangeNotifierProvider<BleService>.value(
+      value: ble,
+      child: MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(1.5)),
+          child: child!,
+        ),
+        home: const Scaffold(body: SettingsTab()),
+      ),
+    ));
+    await tester.scrollUntilVisible(
+      find.text('Podążaj za reflektorami'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Podążaj za reflektorami'));
+    await tester.pump();
+    expect(ble.selectedLightMode, ZyclLightMode.followHeadlights);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    ble.dispose();
+  });
+
+  test('ustawienia ZYCL są odrzucane bez właściwego połączenia', () async {
+    final ble = BleService();
+    expect(
+        await ble.setZyclBrightnessPartition(ZyclBrightnessPartition.frontRear),
+        isFalse);
+    expect(await ble.setZyclNightDimming(true), isFalse);
+    expect(
+        await ble.setZyclControlMethod(ZyclControlMethod.phoneOnly), isFalse);
+    expect(await ble.setZyclLightMode(ZyclLightMode.followHeadlights), isFalse);
+    expect(ble.selectedBrightnessPartition, isNull);
+    expect(ble.selectedNightDimming, isNull);
+    expect(ble.selectedControlMethod, isNull);
+    expect(ble.selectedLightMode, isNull);
+    expect(ble.status, contains('tylko dla sterownika ZYCL'));
+    ble.dispose();
+  });
+
+  testWidgets('kolory ostrzeżenia drzwi wysyłają wybrany kolor',
+      (tester) async {
+    final ble = FakeZyclBleService();
+    await tester.pumpWidget(ChangeNotifierProvider<BleService>.value(
+      value: ble,
+      child: const MaterialApp(home: Scaffold(body: VehicleTab())),
+    ));
+    for (final entry in {
+      'Czerwony': ZyclDoorWarningColor.red,
+      'Żółty': ZyclDoorWarningColor.yellow,
+      'Różowy': ZyclDoorWarningColor.pink,
+      'Niebieski': ZyclDoorWarningColor.blue,
+    }.entries) {
+      await tester.ensureVisible(find.text(entry.key).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(entry.key).first);
+      await tester.pump();
+      expect(ble.sentDoorWarningColor, entry.value);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    ble.dispose();
+  });
+
+  testWidgets('czułość dźwięku ZYCL umożliwia wybór poziomów 0–9',
+      (tester) async {
+    final ble = FakeZyclBleService();
+    await tester.pumpWidget(ChangeNotifierProvider<BleService>.value(
+      value: ble,
+      child: const MaterialApp(home: Scaffold(body: SettingsTab())),
+    ));
+    final slider = find.byType(Slider);
+    final rect = tester.getRect(slider);
+    await tester.tapAt(Offset(rect.right - 20, rect.center.dy));
+    await tester.pump();
+    expect(ble.selectedSoundSensitivity, 9);
+    await tester.tapAt(Offset(rect.left + 20, rect.center.dy));
+    await tester.pump();
+    expect(ble.selectedSoundSensitivity, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+    ble.dispose();
+  });
+
+  testWidgets('ustawienia pojazdu ZYCL odpowiadają komendom oryginału',
+      (tester) async {
+    final ble = FakeZyclBleService();
+    await tester.pumpWidget(ChangeNotifierProvider<BleService>.value(
+      value: ble,
+      child: const MaterialApp(home: Scaffold(body: VehicleTab())),
+    ));
+    final options = {
+      'Powiązanie z radarem': 0x32,
+      'Ostrzeżenie o Prędkości': 0x33,
+      'Powiązanie ze skrętem': 0x34,
+      'Powiązanie z klimatyzacją': 0x35,
+      'Powiązanie z martwym polem': 0x44,
+    };
+    for (final option in options.entries) {
+      await tester.ensureVisible(find.text(option.key));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(option.key));
+      await tester.pump();
+      expect(ble.selectedVehicleOption, option.value);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    ble.dispose();
+  });
+
+  testWidgets('suwak prędkości ZYCL wybiera poziomy od 1 do 5', (tester) async {
+    final ble = FakeZyclBleService();
+    await tester.pumpWidget(ChangeNotifierProvider<BleService>.value(
+      value: ble,
+      child: const MaterialApp(home: Scaffold(body: EffectsTab())),
+    ));
+    await tester.scrollUntilVisible(
+      find.text('Prędkość animacji: 1/5'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.byType(Slider));
+    await tester.pumpAndSettle();
+    final rect = tester.getRect(find.byType(Slider));
+    await tester.tapAt(Offset(rect.right - 20, rect.center.dy));
+    await tester.pumpAndSettle();
+    expect(ble.selectedSpeed, 5);
+    expect(find.text('Prędkość animacji: 5/5'), findsOneWidget);
+    await tester.ensureVisible(find.text('Do tyłu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Do tyłu'));
+    await tester.pumpAndSettle();
+    expect(ble.selectedDirection, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    ble.dispose();
+  });
+
   testWidgets('animacja AmbientCar znika po przygotowaniu aplikacji',
       (tester) async {
     final ready = Completer<bool>();
@@ -259,21 +649,30 @@ void main() {
           'Efekty obejmują całe oświetlenie; protokół nie potwierdza wyboru pojedynczej sekcji.'),
       findsOneWidget,
     );
-    await tester.tap(find.text('Kolor stały 1'));
+    await tester.tap(find.text('Kolor stały'));
     await tester.pump();
     expect(ble.selectedFullColorEffect, 0);
-    await tester.tap(find.text('Kolor stały 1'));
+    await tester.tap(find.text('Kolor stały'));
     await tester.pump();
-    expect(ble.selectedFullColorEffect, isNull);
+    expect(ble.selectedFullColorEffect, 0);
+    expect(ble.sentFullColorEffects, [0, 0]);
 
     await tester.tap(find.text('Pojazd').last);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Cztery drzwi 1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cztery drzwi 1'));
+    await tester.pump();
+    expect(ble.selectedWelcomeMode, 3);
+    await tester.ensureVisible(find.text('Czerwono-pomarańczowy 1'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Czerwono-pomarańczowy 1'));
     await tester.pump();
-    expect(ble.selectedWelcomeMode, 0);
+    expect(ble.selectedWelcomeColor, 0);
+    expect(ble.selectedWelcomeMode, 3);
     await tester.tap(find.text('Czerwono-pomarańczowy 1'));
     await tester.pump();
-    expect(ble.selectedWelcomeMode, isNull);
+    expect(ble.selectedWelcomeColor, isNull);
 
     await tester.tap(find.text('Ustawienia').last);
     await tester.pumpAndSettle();
